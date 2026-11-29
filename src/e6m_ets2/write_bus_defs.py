@@ -1,87 +1,96 @@
-"""Add the locally converted ATENU model to the native ETS2 coach mod."""
-from __future__ import annotations
-
-import json
+"""Generate Coach Mode definitions for the additional three-axle buses."""
 import re
-from pathlib import Path
 
 from build_e6m import BASE
-from settings import ROOT, VERSION
 
-SOURCE_DEFS = BASE / "def/vehicle/bus/adl.e6m.coach"
-TARGET_DEFS = BASE / "def/vehicle/bus/adl.atenu.coach"
-REPLACEMENTS = (("E6M", "ATENU"), ("e6m", "atenu"))
+COACHES = (
+    ("adl", "atenu", "ADL", "Enviro500 MMC ATENU"),
+    ("volvo", "v6b", "Volvo", "B8L V6B"),
+)
 
 
-def rewritten(text: str) -> str:
-    for old, new in REPLACEMENTS:
-        text = text.replace(old, new)
+def volvo_definition(path, text):
+    if path == "chassis/6x2.sii":
+        # 15.5 t in V6B.bus. The individual axle weights are estimates.
+        for axle, weight in enumerate((5200, 6900, 3400)):
+            text = re.sub(rf"(kerb_weight\[{axle}\]: )\d+", rf"\g<1>{weight}", text)
+        return text
+    if path == "engine/d8k.sii":
+        # D8K350 max-throttle curve from the OMSI configuration, normalized to 1400 Nm.
+        points = ((0, 0), (550, 650), (900, 1000), (1200, 1400), (1600, 1400),
+                  (2000, 1200), (2200, 1133), (2600, 300), (2650, 0))
+        curve = "".join(f" torque_curve[]: ({rpm}, {torque / 1400:.6f})\n" for rpm, torque in points)
+        text = re.sub(r"(?m)^ torque_curve\[\]:[^\n]+\n", "", text)
+        text = text.replace("@include", curve + "@include")
+        return (text.replace("Cummins ISL9 Euro VI 340", "Volvo D8K350")
+                .replace("340 hp (250 kW)", "350 hp (257 kW)")
+                .replace("1500 Nm at 1200-1400 rpm", "1400 Nm at 1200-1600 rpm")
+                .replace("torque: 1500", "torque: 1400").replace("volume: 8.9", "volume: 7.7")
+                .replace("rpm_idle: 700", "rpm_idle: 550").replace("rpm_limit: 2350", "rpm_limit: 2650"))
+    if path == "transmission/ecolife.sii":
+        return text.replace("6AP1700", "6AP1600C").replace("differential_ratio: 6.20", "differential_ratio: 5.73")
     return text
 
 
-def copy_definition(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(rewritten(source.read_text(encoding="utf-8-sig")), encoding="utf-8")
+def write_coach(brand, model, make, series):
+    unit_id = f"{brand}.{model}"
+    model_key = f"{brand}_{model}"
+    replacements = [
+        ("Enviro500 MMC E6M", series),
+        ("/bus_dealer/adl/", f"/bus_dealer/{brand}/"),
+        ("adl.e6m", unit_id),
+        ("adl_e6m", model_key),
+        ("e6m_cab", "bus_cab"),
+        ("e6m", model),
+        ("E6M", model.upper()),
+        ('"ADL"', f'"{make}"'),
+    ]
+    if brand == "volvo":
+        replacements.append(("isl9", "d8k"))
+
+    def rewrite(value):
+        for before, after in replacements:
+            value = value.replace(before, after)
+        return value
+
+    source_root = BASE / "def/vehicle/bus/adl.e6m.coach"
+    source_files = sorted(source_root.rglob("*.sii"))
+    if not source_files:
+        raise FileNotFoundError(f"Run write_defs.py first. Missing definitions in {source_root}")
+    source_files.extend(BASE / path for path in (
+        "def/vehicle/bus_dealer/adl/adl_e6m.sii",
+        "def/vehicle/bus_desktop/adl.e6m.sii",
+        "def/camera/units/interior_adl_e6m.sui",
+        "def/camera/units/interior_adl_e6m_oculus.sui",
+        "def/camera/camera_storage.e6m.sii",
+        "def/camera/camera_storage.oculus.e6m.sii",
+    ))
+    for file in source_files:
+        relative = rewrite(file.relative_to(BASE).as_posix())
+        target = BASE / relative
+        text = rewrite(file.read_text(encoding="utf-8-sig"))
+        if brand == "volvo" and file.is_relative_to(source_root):
+            text = volvo_definition(rewrite(file.relative_to(source_root).as_posix()), text)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    print(f"Wrote {len(source_files)} definition files for {make} {series}")
 
 
-def clone_tree(source: Path, target: Path) -> int:
-    if not source.is_dir():
-        raise FileNotFoundError(f"Run write_defs.py first; source definition tree not found: {source}")
-    count = 0
-    for file in source.rglob("*.sii"):
-        relative = Path(rewritten(file.relative_to(source).as_posix()))
-        copy_definition(file, target / relative)
-        count += 1
-    if not count:
-        raise ValueError(f"No SII files found under {source}")
-    return count
-
-
-def main() -> None:
-    copied = clone_tree(SOURCE_DEFS, TARGET_DEFS)
-    paths = (
-        ("def/vehicle/bus_dealer/adl/adl_e6m.sii", "def/vehicle/bus_dealer/adl/adl_atenu.sii"),
-        ("def/vehicle/bus_desktop/adl.e6m.sii", "def/vehicle/bus_desktop/adl.atenu.sii"),
-        ("def/camera/units/interior_adl_e6m.sui", "def/camera/units/interior_adl_atenu.sui"),
-        ("def/camera/units/interior_adl_e6m_oculus.sui", "def/camera/units/interior_adl_atenu_oculus.sui"),
-        ("def/camera/camera_storage.e6m.sii", "def/camera/camera_storage.atenu.sii"),
-        ("def/camera/camera_storage.oculus.e6m.sii", "def/camera/camera_storage.oculus.atenu.sii"),
-    )
-    for source, target in paths:
-        copy_definition(BASE / source, BASE / target)
-    copied += len(paths)
-
+def main():
+    for coach in COACHES:
+        write_coach(*coach)
     manifest = BASE / "manifest.sii"
     manifest_text = manifest.read_text(encoding="utf-8-sig")
     manifest_text = re.sub(r'(?m)(display_name:\s*")[^"]+',
-                           r'\1KMB Bus Conversion Pack - E6M and ATENU', manifest_text)
+                           r'\1KMB Bus Conversion Pack - E6M, ATENU and V6B', manifest_text)
     manifest.write_text(manifest_text, encoding="utf-8")
-    description = BASE / "mod_description.txt"
-    if description.is_file():
-        text = description.read_text(encoding="utf-8-sig")
-        text = text.replace("KMB ADL Enviro500 MMC E6M - local conversion prototype.",
-                            "KMB E6M and ATENU - local conversion prototypes.")
-        text = text.replace("Truck prototype: Access Mod Dealer > Scania > ADL E6M.\n", "")
-        text = text.replace("Coach mode: select Coaches mode and look in the ADL bus dealer for E6M.",
-                            "Coach mode: select Coaches mode and look in the ADL bus dealer for E6M or ATENU.")
-        description.write_text(text, encoding="utf-8")
-
-    report = {
-        "version": VERSION,
-        "vehicle": "ADL Enviro500 ATENU",
-        "definition_files_written": copied,
-        "coach_definition_root": str(TARGET_DEFS),
-        "dealer_entries": ["def/vehicle/bus_dealer/adl/adl_atenu.sii",
-                           "def/vehicle/bus_desktop/adl.atenu.sii"],
-        "model_key": "adl_atenu",
-        "notes": ["Definitions clone the working E6M three-axle coach template.",
-                  "Engine and passenger capacity are provisional; OMSI scripts and animations are not ported.",
-                  "Runtime dealer and driving behavior remain unverified."],
-    }
-    report_path = ROOT / "work/bus_models/atenu_definitions.json"
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(json.dumps(report, indent=2))
+    (BASE / "mod_description.txt").write_text(
+        "KMB double-deckers converted locally from OMSI 2.\n"
+        "In Coach Mode, look for E6M and ATENU under ADL, and B8L V6B under Volvo.\n"
+        "The E6M truck prototype is listed under Scania in the truck mod dealer.\n"
+        "Animated doors, passenger boarding and coach jobs are pending.\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 param(
     [string]$Workspace = $env:E6M_WORKSPACE,
     [switch]$SkipMeshes,
-    [switch]$Install
+    [switch]$Install,
+    [string]$Python = 'python'
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Workspace) { $Workspace = Join-Path $PSScriptRoot '..\..\work\e6m_ets2' }
@@ -17,12 +18,14 @@ foreach ($required in @('work\vendor\Blender-O3D-IO-Public\o3d_io\o3dconvert.py'
     }
 }
 if (-not $SkipMeshes) {
-    python (Join-Path $PSScriptRoot 'build_e6m.py')
+    & $Python (Join-Path $PSScriptRoot 'build_e6m.py')
     if ($LASTEXITCODE -ne 0) { throw 'Mesh export failed' }
+    & $Python (Join-Path $PSScriptRoot 'build_bus_geometry.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Additional coach mesh export failed' }
 }
-python (Join-Path $PSScriptRoot 'write_defs.py')
+& $Python (Join-Path $PSScriptRoot 'write_defs.py')
 if ($LASTEXITCODE -ne 0) { throw 'Definition generation failed' }
-python (Join-Path $PSScriptRoot 'write_bus_defs.py')
+& $Python (Join-Path $PSScriptRoot 'write_bus_defs.py')
 if ($LASTEXITCODE -ne 0) { throw 'Additional coach definitions failed' }
 Push-Location -LiteralPath $toolsDir
 try {
@@ -32,11 +35,11 @@ try {
     if ($conversionResult -ne 0) { throw 'SCS conversion failed; inspect work/compile_final.log' }
 }
 finally { Pop-Location }
-python (Join-Path $PSScriptRoot 'package_e6m.py')
+& $Python (Join-Path $PSScriptRoot 'package_e6m.py')
 if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
-python (Join-Path $PSScriptRoot 'validate_e6m_defs.py')
+& $Python (Join-Path $PSScriptRoot 'validate_e6m_defs.py')
 if ($LASTEXITCODE -ne 0) { throw 'Package preflight failed; package has not been installed' }
 if ($Install) {
-    python (Join-Path $PSScriptRoot 'install_e6m.py')
+    & $Python (Join-Path $PSScriptRoot 'install_e6m.py')
     if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
 }

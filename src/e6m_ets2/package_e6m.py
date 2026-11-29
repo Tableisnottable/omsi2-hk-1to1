@@ -2,15 +2,17 @@
 from pathlib import Path
 import hashlib, json, re, shutil, zipfile
 
-from settings import ROOT, GAME_HOME, VERSION
+from settings import ROOT, GAME_HOME, VERSION, COACH_SOURCES
 CACHE = ROOT/'work/tools/conversion/rsrc/e6m/@cache'
 OUT = ROOT/'outputs/E6M_ETS2'
 MODNAME = 'ADL_E6M_ETS2_Test_v0.1.scs'
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
-    for model_key,names in (('adl_e6m',('truck.pmd','truck.pmg','truck.pmc','coach.pmd','coach.pmg','coach.pmc','interior.pmd','interior.pmg')),
-                            ('adl_atenu',('coach.pmd','coach.pmg','coach.pmc','interior.pmd','interior.pmg'))):
+    for model_key in ('adl_e6m', *COACH_SOURCES):
+        names = ('coach.pmd', 'coach.pmg', 'coach.pmc', 'interior.pmd', 'interior.pmg')
+        if model_key == 'adl_e6m':
+            names += ('truck.pmd', 'truck.pmg', 'truck.pmc')
         for name in names:
             path=CACHE/'vehicle/truck'/model_key/name
             minimum=500 if name.endswith('.pmc') else 1000

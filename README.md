@@ -73,7 +73,7 @@ Remaining work includes authored junction connectors/signals, continuous bridge 
 
 ## OMSI 2 buses in ETS2 / 巴士轉換
 
-The experimental **KMB Bus Conversion Pack** `0.3.0` includes the **ADL Enviro500 MMC E6M** and **ADL Enviro500 ATENU** for ETS2 Coach Mode. The build targets ETS2 `1.62.3.3` and passed offline checks for vehicle definitions, dealer presets, models, and wheel locators. In-game dealer preview, purchase, and driving still need verification. Animated doors and passenger boarding are unfinished, so coach jobs are disabled. The rest of the OMSI fleet is still pending.
+The experimental **KMB Bus Conversion Pack** `0.3.1` includes the **ADL Enviro500 MMC E6M**, **ADL Enviro500 ATENU**, and **Volvo B8L V6B** for ETS2 Coach Mode. The build targets ETS2 `1.62.3.3`. In-game dealer preview, purchase, and driving still need verification. Animated doors and passenger boarding are unfinished, so coach jobs are disabled. The rest of the OMSI fleet is still pending.
 
 Build the `.scs` locally from your installed OMSI 2 bus assets using the SCS Conversion Tools. GitHub hosts the conversion scripts and instructions. The generated mod, models, and textures stay local. For prerequisites and test steps, see the [ETS2 bus conversion guide](src/e6m_ets2/README.md).
 

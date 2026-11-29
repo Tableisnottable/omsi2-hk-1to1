@@ -11,6 +11,18 @@ STOCK=ROOT/'work/ets2_def'
 BUS_DLC=ROOT/'work/coach_dlc_extract'
 LEX=re.compile(r'"(?:\\.|[^"\\])*"|\#[^\n]*|[{}:\[\](),]|[^\s{}:\[\](),"#]+')
 
+def check_model_variant(blob, variant, label):
+    """Check the variant name table in a PMD compiled by SCS Conversion Tools."""
+    assert blob[:4] == b'\x04\0\0\0', f'{label}: unsupported PMD version'
+    start, end = struct.unpack_from('<II', blob, 40)
+    assert 64 <= start <= end <= len(blob) and (end - start) % 8 == 0, f'{label}: invalid variant table'
+    alphabet = '\0' + '0123456789abcdefghijklmnopqrstuvwxyz_'
+    token = 0
+    for character in reversed(variant):
+        token = token * 38 + alphabet.index(character)
+    tokens = {value for (value,) in struct.iter_unpack('<Q', blob[start:end])}
+    assert token in tokens, f'{label}: missing compiled model variant {variant}'
+
 def compiled_locators(blob):
     """Read PMG v0x15 locator tokens as emitted by the installed SCS compiler.
 
@@ -176,9 +188,10 @@ def main():
                 assert {k:sorted(v) for k,v in wheel_offsets.items()}==expected_bus, f'{path}: incomplete coach axle wheel coverage {wheel_offsets}'
         # Verify the two custom cameras actually exist in the camera registry files.
         camera_registrations=0
-        for model in ('e6m','atenu'):
+        coach_ids = ('adl.e6m', 'adl.atenu', 'volvo.v6b')
+        for model in coach_ids:
             for suffix in ('','.oculus'):
-                name=f'camera.interior.adl.{model}{suffix}'
+                name=f'camera.interior.{model}{suffix}'
                 assert any(name in defs for path,defs in parsed.items() if path.startswith('def/camera/camera_storage'))
                 camera_registrations+=1
         required=['chassis','cabin','interior','engine','transmission','paint_job','head_light','f_tire','r_tire']
@@ -188,27 +201,29 @@ def main():
             assert category in fallbacks, f'Missing fallback {category}'
             path='def/vehicle/'+category+'/'+fallbacks[category] if category in ('f_tire','r_tire') else 'def/vehicle/truck/adl.e6m/'+category+'/'+fallbacks[category]
             units(path)
-        bus_data=parsed['def/vehicle/bus/adl.e6m.coach/data.sii']['vehicle.adl.e6m.coach']['attrs']
-        bus_fallbacks={value.split('|',1)[0]:value.split('|',1)[1] for value in bus_data['fallback[]']}
-        for category in ('chassis','cabin','interior','engine','transmission','paint_job','head_light','a_tire','a_disc','a_hub','a_nuts','b_tire','b_disc','b_hub','b_nuts'):
-            assert category in bus_fallbacks, f'Missing coach fallback {category}'
-            target='def/vehicle/'+category+'/'+bus_fallbacks[category] if category.startswith(('a_','b_')) else 'def/vehicle/bus/adl.e6m.coach/'+category+'/'+bus_fallbacks[category]
-            units(target)
-        bus_chassis=parsed['def/vehicle/bus/adl.e6m.coach/chassis/6x2.sii']['6x2.adl.e6m.coach.chassis']['attrs']
-        assert bus_chassis['suspension_class'][0]=='bus'
-        assert int(bus_chassis['passenger_capacity'][0])==80
-        assert len(bus_chassis['residual_travel[]'])==3
-        atenu_data=parsed['def/vehicle/bus/adl.atenu.coach/data.sii']['vehicle.adl.atenu.coach']['attrs']
-        assert atenu_data['interior_camera'][0]=='camera.interior.adl.atenu'
-        atenu_chassis=parsed['def/vehicle/bus/adl.atenu.coach/chassis/6x2.sii']['6x2.adl.atenu.coach.chassis']['attrs']
-        assert atenu_chassis['suspension_class'][0]=='bus'
-        assert len(atenu_chassis['residual_travel[]'])==3
-        assert bus_config_count==4, 'Expected dealer and browser presets for both coaches'
-        assert 'def/vehicle/bus_line/adl_e6m.sii' not in names, 'Quick jobs must wait for door/boarding runtime validation'
+        for coach_id in coach_ids:
+            folder = f'def/vehicle/bus/{coach_id}.coach'
+            brand = coach_id.split('.')[0]
+            model_key = coach_id.replace('.', '_')
+            assert f'def/vehicle/bus_dealer/{brand}/{model_key}.sii' in names
+            assert f'def/vehicle/bus_desktop/{coach_id}.sii' in names
+            bus_data = parsed[f'{folder}/data.sii'][f'vehicle.{coach_id}.coach']['attrs']
+            assert bus_data['interior_camera'][0] == f'camera.interior.{coach_id}'
+            fallbacks = dict(value.split('|', 1) for value in bus_data['fallback[]'])
+            for category in ('chassis','cabin','interior','engine','transmission','paint_job','head_light',
+                             'a_tire','a_disc','a_hub','a_nuts','b_tire','b_disc','b_hub','b_nuts'):
+                parent = 'def/vehicle' if category.startswith(('a_', 'b_')) else folder
+                units(f'{parent}/{category}/{fallbacks[category]}')
+            bus_chassis = parsed[f'{folder}/chassis/6x2.sii'][f'6x2.{coach_id}.coach.chassis']['attrs']
+            assert bus_chassis['suspension_class'][0] == 'bus'
+            assert int(bus_chassis['passenger_capacity'][0]) > 0
+            assert len(bus_chassis['residual_travel[]']) == 3
+        assert bus_config_count == 2 * len(coach_ids), 'Expected dealer and browser presets for every coach'
+        assert not any(path.startswith('def/vehicle/bus_line/') for path in names), 'Coach jobs require boarding validation'
         model_checks={}
-        models=[('adl_e6m','truck',{'wheel_f_0_0','wheel_f_1_0','wheel_r_0_0','wheel_r_1_0','wheel_r_2_0','wheel_r_3_0'}),
-                ('adl_e6m','coach',{'wheel_a_0','wheel_a_1','wheel_a_2','wheel_a_3','wheel_b_0','wheel_b_1'}),
-                ('adl_atenu','coach',{'wheel_a_0','wheel_a_1','wheel_a_2','wheel_a_3','wheel_b_0','wheel_b_1'})]
+        coach_wheels = {'wheel_a_0','wheel_a_1','wheel_a_2','wheel_a_3','wheel_b_0','wheel_b_1'}
+        models = [(coach_id.replace('.', '_'), 'coach', coach_wheels) for coach_id in coach_ids]
+        models.append(('adl_e6m','truck',{'wheel_f_0_0','wheel_f_1_0','wheel_r_0_0','wheel_r_1_0','wheel_r_2_0','wheel_r_3_0'}))
         for model_key,kind,expected in models:
             path=f'vehicle/truck/{model_key}/{kind}.pmg'
             locators=compiled_locators(z.read(path))
@@ -233,13 +248,16 @@ def main():
             size=sum(max(1,(max(1,w>>i)+3)//4)*max(1,(max(1,h>>i)+3)//4)*16 for i in range(mips))
             assert len(blob)==148+size, f'{path}: truncated DDS ({len(blob)} vs {148+size})'
             dds_count+=1
-        for model_key,folder,kind,cabin_file in (('adl_e6m','truck/adl.e6m','truck','e6m.sii'),
-                                                  ('adl_e6m','bus/adl.e6m.coach','coach','e6m.sii'),
-                                                  ('adl_atenu','bus/adl.atenu.coach','coach','atenu.sii')):
-            for category in ('chassis/6x2.sii','cabin/'+cabin_file):
-                attrs=next(iter(parsed['def/vehicle/'+folder+'/'+category].values()))['attrs']
-                assert attrs['model'][0]==f'/vehicle/truck/{model_key}/{kind}.pmd'
-                assert attrs['model'][0].lstrip('/') in names
+        vehicle_models = [('adl_e6m', 'truck/adl.e6m', 'truck', 'e6m')]
+        for coach_id in coach_ids:
+            vehicle_models.append((coach_id.replace('.', '_'), f'bus/{coach_id}.coach', 'coach', coach_id.split('.')[1]))
+        for model_key, folder, kind, cabin in vehicle_models:
+            for category, model in (('chassis/6x2.sii', kind), (f'cabin/{cabin}.sii', kind), ('interior/rhd.sii', 'interior')):
+                path = f'def/vehicle/{folder}/{category}'
+                attrs = next(iter(parsed[path].values()))['attrs']
+                expected = f'vehicle/truck/{model_key}/{model}.pmd'
+                assert attrs['model'][0] == f'/{expected}', f'{path}: unexpected model path'
+                check_model_variant(z.read(expected), attrs['variant'][0], path)
         report={'version':VERSION,'archive_crc':'passed','definition_syntax':'passed','global_unit_ids_unique':'passed','sii_files':len(parsed),'include_edges':len(includes),'truck_dealer_and_browser_presets':dealer_count,'native_coach_presets':bus_config_count,'preset_accessory_references':accessory_count,'truck_fallbacks':len(required),'camera_registrations':camera_registrations,'truck_axles':axle_count,'truck_wheel_pair_offsets':expected_wheels,'native_coach_suspension':'bus','coach_passenger_capacity':80,'coach_axle_wheel_coverage':'passed','compiled_model_wheel_locators':model_checks,'compiled_dds_textures':dds_count,'dds_dimensions_and_payloads':'passed','single_lod_model_paths':'passed','game_runtime_verified':False}
         (ROOT/'outputs/E6M_ETS2/DEFINITION_CHECK.json').write_text(json.dumps(report,indent=2),encoding='utf8')
         print(json.dumps(report,indent=2))

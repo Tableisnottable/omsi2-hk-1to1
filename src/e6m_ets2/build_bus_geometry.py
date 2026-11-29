@@ -9,7 +9,7 @@ import re
 import struct
 from pathlib import Path
 
-from settings import ROOT
+from settings import ROOT, OMSI_VEHICLES, COACH_SOURCES
 from inspect_bus import model_cfg_for_bus, read_text
 import inspect_e6m
 
@@ -177,7 +177,7 @@ def export(bus_file: Path, key: str) -> dict:
     collision_bottom, collision_top = collision_bounds[1]
     collision_height = collision_top - collision_bottom
     collision_length = collision_bounds[2][1] - collision_bounds[2][0]
-    collision_center_z = -(collision_bounds[2][0] + collision_bounds[2][1]) / 2
+    collision_center_z = (collision_bounds[2][0] + collision_bounds[2][1]) / 2
     collision = (builder.header("Collision", "coach", 2)
                  + "Global {\n VertexCount: 0\n TriangleCount: 0\n MaterialCount: 0\n PieceCount: 0\n PartCount: 2\n LocatorCount: 1\n}\n"
                  + "Part {\n Name: \"cab\"\n PieceCount: 0\n LocatorCount: 0\n Pieces:\n Locators:\n}\n"
@@ -221,15 +221,23 @@ def export(bus_file: Path, key: str) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bus_config", type=Path, help="Installed OMSI .bus file")
+    parser.add_argument("bus_config", type=Path, nargs="?", help="Installed OMSI .bus file")
     parser.add_argument("--key", help="SCS model directory key; defaults to a stable package slug")
     args = parser.parse_args()
+    if args.bus_config is None:
+        if args.key:
+            parser.error("--key requires a bus config")
+        for model_key, source in COACH_SOURCES.items():
+            export((OMSI_VEHICLES / source).resolve(), model_key)
+        return
     bus_file = args.bus_config.resolve()
     if not bus_file.is_file():
         raise SystemExit(f"Bus config not found: {bus_file}")
     slug = re.sub(r"[^a-z0-9_]+", "_", bus_file.parent.name.lower()).strip("_")[:32]
     digest = hashlib.sha1(str(bus_file.parent).lower().encode("utf-8")).hexdigest()[:6]
     key = args.key or f"{slug}_{digest}"
+    if not re.fullmatch(r"[a-z0-9_]+", key):
+        parser.error("--key must contain only lowercase letters, digits, and underscores")
     export(bus_file, key)
 
 
