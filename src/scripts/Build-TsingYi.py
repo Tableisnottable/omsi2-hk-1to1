@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build an isolated 1:1 Tsing Yi OMSI 2 development map from OSM and Skadi DEM.
+"""Build Tsing Yi or a selected Hong Kong area from OSM and Skadi DEM.
 
 No third-party OMSI meshes or textures are copied. Assets are authored here.
-The output is a development foundation with a provisional 248M test timetable.
+The default Tsing Yi build includes a provisional 248M test timetable.
 Run with --help. Requires requirements-tsingyi.txt; no network access at build time.
 """
 import argparse
@@ -11,21 +11,21 @@ import hashlib
 import importlib.util
 import json
 import math
+import re
 import shutil
 import struct
 import tempfile
 import heapq
 import statistics
+from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 import osmium
 
-WEST, SOUTH, EAST, NORTH = 114.074, 22.315, 114.119, 22.368
-LAT0 = (SOUTH + NORTH) / 2
-MX = 111320 * math.cos(math.radians(LAT0))
-MY = 110574.
+TSING_YI_BOUNDS = (114.074, 22.315, 114.119, 22.368)
 TILE = 300.
 ASSET = 'HK_TsingYi'
 ROAD_TYPES = {
@@ -36,16 +36,26 @@ ROAD_TYPES = {
 }
 
 
-def project(lat, lon):
-    return (lon - WEST) * MX + 300., (lat - SOUTH) * MY + 300.
+class Area:
+    def __init__(self, bounds):
+        self.west, self.south, self.east, self.north = bounds
+        self.mx = 111320 * math.cos(math.radians((self.south + self.north) / 2))
+        self.my = 110574.
+        self.xmax, self.ymax = self.project(self.north, self.east)
 
+    def project(self, lat, lon):
+        return (lon - self.west) * self.mx + TILE, (lat - self.south) * self.my + TILE
 
-def unproject(x, y):
-    return SOUTH + (y - 300.) / MY, WEST + (x - 300.) / MX
+    def unproject(self, x, y):
+        return self.south + (y - TILE) / self.my, self.west + (x - TILE) / self.mx
 
+    def contains(self, lat, lon):
+        return self.south <= lat <= self.north and self.west <= lon <= self.east
 
-def inside_bounds(lat, lon):
-    return SOUTH <= lat <= NORTH and WEST <= lon <= EAST
+    def intersects(self, points):
+        lats, lons = zip(*points)
+        return (min(lats) <= self.north and max(lats) >= self.south
+                and min(lons) <= self.east and max(lons) >= self.west)
 
 
 def in_polygon(x, y, polygon):
@@ -90,12 +100,14 @@ def mesh(path, vertices, triangles, texture=None):
 
 
 class Source(osmium.SimpleHandler):
-    def __init__(self):
+    def __init__(self, area, regional):
         super().__init__()
+        self.selection = area
+        self.regional = regional
         self.roads=[]; self.buildings=[]; self.stops={}; self.coasts=[]; self.routes=[]
 
     def node(self, node):
-        if not node.location.valid() or not inside_bounds(node.lat, node.lon):
+        if not node.location.valid() or not self.selection.contains(node.lat, node.lon):
             return
         if node.tags.get('highway') == 'bus_stop':
             self.stops[node.id] = {'osm_id':node.id, 'lat':node.lat, 'lon':node.lon, 'tags':dict(node.tags)}
@@ -107,10 +119,14 @@ class Source(osmium.SimpleHandler):
             return
         points = [(n.lat, n.lon) for n in way.nodes]
         if tags.get('natural') == 'coastline':
-            self.coasts.append([(n.ref, *project(n.lat,n.lon)) for n in way.nodes])
-        if not any(inside_bounds(*p) for p in points):
+            self.coasts.append([(n.ref, *self.selection.project(n.lat,n.lon)) for n in way.nodes])
+        if not points:
             return
-        item = {'id':way.id,'tags':tags,'points':[project(*p) for p in points],
+        overlaps = (self.selection.intersects(points) if self.regional
+                    else any(self.selection.contains(*p) for p in points))
+        if not overlaps:
+            return
+        item = {'id':way.id,'tags':tags,'points':[self.selection.project(*p) for p in points],
                 'nodes':[n.ref for n in way.nodes]}
         if tags.get('highway') in ROAD_TYPES:
             self.roads.append(item)
@@ -118,12 +134,14 @@ class Source(osmium.SimpleHandler):
             self.buildings.append(item)
 
     def relation(self, relation):
+        if self.regional:
+            return
         if relation.tags.get('route') == 'bus' and relation.tags.get('ref') in ('248M','249M'):
             self.routes.append({'osm_id':relation.id, 'tags':dict(relation.tags),
                                 'members':[(m.type,m.ref,m.role) for m in relation.members]})
 
 
-def island_ring(chains):
+def island_ring(chains, centre):
     """Join directed OSM coastline ways; select the closed Tsing Yi island ring."""
     remaining = {i:chain for i,chain in enumerate(chains) if len(chain)>1}
     starts = defaultdict(list)
@@ -140,15 +158,42 @@ def island_ring(chains):
             chain.extend(remaining.pop(matches[0])[1:])
         if chain[-1][0] == chain[0][0]:
             rings.append([(p[1],p[2]) for p in chain])
-    centre=project(22.345,114.100)
     matches=[p for p in rings if in_polygon(*centre,p)]
     if not matches:
         raise RuntimeError('A complete Tsing Yi coastline ring is required; source may be incomplete')
     return max(matches,key=len)
 
 
+def coast_mask(chains, dem):
+    """Use the land-left direction of OSM coastline ways, including open ends."""
+    edges = [(ax, ay, bx, by) for chain in chains
+             for (_, ax, ay), (_, bx, by) in zip(chain, chain[1:]) if ay != by]
+
+    @lru_cache(maxsize=4096)
+    def crossings(y):
+        values = sorted(((bx-ax)*(y-ay)/(by-ay)+ax, by > ay)
+                        for ax, ay, bx, by in edges if (ay > y) != (by > y))
+        return tuple(x for x, _ in values), tuple(north for _, north in values)
+
+    def on_land(x, y):
+        positions, northbound = crossings(round(y, 6))
+        index = bisect_right(positions, x)
+        west_land = not northbound[index-1] if index else None
+        east_land = northbound[index] if index < len(positions) else None
+        if west_land == east_land or east_land is None:
+            return west_land if west_land is not None else dem.at(x, y) > 0.
+        if west_land is None:
+            return east_land
+        # Clipped coastline or inconsistent directions leave this interval
+        # ambiguous. Use the terrain estimate only in that case.
+        return dem.at(x, y) > 0.
+
+    return on_land
+
+
 class DEM:
-    def __init__(self,path):
+    def __init__(self,path,unproject):
+        self.unproject = unproject
         with gzip.open(path,'rb') as f:
             self.data=f.read()
         self.n=math.isqrt(len(self.data)//2)
@@ -156,7 +201,7 @@ class DEM:
             raise ValueError('Expected a 1 or 3 arcsecond HGT tile')
 
     def at(self,x,y):
-        lat,lon=unproject(x,y)
+        lat,lon=self.unproject(x,y)
         fx=max(0.,min(self.n-1.000001,(lon-114)*(self.n-1)))
         fy=max(0.,min(self.n-1.000001,(23-lat)*(self.n-1)))
         ix,iy=int(fx),int(fy); u,v=fx-ix,fy-iy
@@ -208,8 +253,27 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[2])
     parser.add_argument('--inputs',type=Path,help='Folder with hong-kong-latest.osm.pbf and N22E114.hgt.gz')
+    parser.add_argument('--bounds',nargs=4,type=float,metavar=('WEST','SOUTH','EAST','NORTH'),
+                        help='Build a separate region within the cached DEM tile')
+    parser.add_argument('--region',help='Regional map suffix, using ASCII letters, digits and underscores')
     args=parser.parse_args()
     root=args.root.resolve(); inputs=(args.inputs or root/'work'/'tsingyi-inputs').resolve()
+    regional = args.bounds is not None
+    if regional != (args.region is not None):
+        parser.error('--bounds and --region must be supplied together')
+    bounds = args.bounds if regional else TSING_YI_BOUNDS
+    area = Area(bounds)
+    asset = ASSET
+    label = 'Tsing Yi'
+    if regional:
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_]{0,39}', args.region):
+            parser.error('Invalid --region name')
+        if not (114 <= area.west < area.east <= 115 and 22 <= area.south < area.north <= 23):
+            parser.error('Bounds must be an ordered rectangle within the N22E114 terrain tile')
+        asset = f'HK_Region_{args.region}'
+        label = args.region.replace('_', ' ')
+        root = root/'work'/'hk-regions'/asset
+    project, unproject = area.project, area.unproject
     source_path=inputs/'hong-kong-latest.osm.pbf'; dem_path=inputs/'N22E114.hgt.gz'
     for path in (source_path,dem_path):
         if not path.is_file():
@@ -217,13 +281,14 @@ def main():
     spec=importlib.util.spec_from_file_location('geometry',Path(__file__).with_name('Convert-OsmToMap.py'))
     geometry=importlib.util.module_from_spec(spec); spec.loader.exec_module(geometry)
     print('Reading territory-wide OSM source ...',flush=True)
-    source=Source(); source.apply_file(str(source_path),locations=True,idx='flex_mem')
-    coast=island_ring(source.coasts); dem=DEM(dem_path)
-    print(f'Tsing Yi coast: {len(coast)} points; {len(source.roads)} candidate road ways',flush=True)
-    work=root/'work'; work.mkdir(exist_ok=True)
+    source=Source(area, regional); source.apply_file(str(source_path),locations=True,idx='flex_mem')
+    dem=DEM(dem_path,unproject)
+    coast=[] if regional else island_ring(source.coasts,project(22.345,114.100))
+    print(f'{label}: {len(source.roads)} candidate road ways',flush=True)
+    work=root/'work'; work.mkdir(parents=True,exist_ok=True)
     stage=Path(tempfile.mkdtemp(prefix='tsingyi-build-',dir=work))
-    mapdir=stage/'maps'/ASSET; objects=stage/'Sceneryobjects'/ASSET
-    models=objects/'model'; textures=objects/'texture'; splines=stage/'Splines'/ASSET
+    mapdir=stage/'maps'/asset; objects=stage/'Sceneryobjects'/asset
+    models=objects/'model'; textures=objects/'texture'; splines=stage/'Splines'/asset
     for p in (mapdir/'TTData',models,textures,splines/'texture'):
         p.mkdir(parents=True,exist_ok=True)
     geometry.write_bmp(splines/'texture'/'asphalt.bmp',128,128,
@@ -243,9 +308,10 @@ def main():
         geometry.write_bmp(textures/f'facade_{name}.bmp',128,128,facade)
     tiles={}; nextid=1; road_segments=[]; profiles={}; diagnostics=[]
     # Include hills and sea between roads, not just cells with placed objects.
-    xmax,ymax=project(NORTH,EAST)
-    for tx in range(1,math.ceil(xmax/TILE)):
-        for ty in range(1,math.ceil(ymax/TILE)):
+    # Give regional selections a tile of terrain around their clipped roads.
+    padding = int(regional)
+    for tx in range(1-padding,math.ceil(area.xmax/TILE)+padding):
+        for ty in range(1-padding,math.ceil(area.ymax/TILE)+padding):
             tiles[(tx,ty)]={'roads':[],'objects':[],'buildings':defaultdict(list)}
     def tile_for(x,y):
         key=(math.floor(x/TILE),math.floor(y/TILE))
@@ -256,8 +322,6 @@ def main():
         tile['objects'].append({'id':oid,'file':file,'x':x-key[0]*TILE,'y':y-key[1]*TILE,
                                 'z':z,'labels':list(labels),'heading':heading})
         return oid,key
-    def ground(x,y):
-        return dem.at(x,y) if in_polygon(x,y,coast) else -2.
     # Coastal polygon edges are indexed per 300m cell, avoiding a full polygon scan
     # for every DEM vertex. This preserves the same classification at tile borders.
     coast_rows={}
@@ -272,10 +336,17 @@ def main():
                 ax,ay=bx,by
             coast_rows[key]=sorted(intersections)
         return coast_rows[key]
-    import bisect
+    on_land = coast_mask(source.coasts, dem) if regional else lambda x,y: in_polygon(x,y,coast)
     def terrain_height(x,y):
-        land=bisect.bisect_right(land_row(y),x)%2 == 1
+        land=on_land(x,y) if regional else bisect_right(land_row(y),x)%2 == 1
         return dem.at(x,y) if land else -2.
+
+    def selected_segment(a,b,is_bridge):
+        if regional:
+            return geometry.clip_segment(a,b,TILE,area.xmax,(TILE,area.ymax))
+        mid=((a[0]+b[0])/2,(a[1]+b[1])/2)
+        if area.contains(*unproject(*mid)) and (is_bridge or on_land(*mid)):
+            return a,b
 
     # Surface DEMs include roofs and vegetation rather than surveyed road
     # grades. Average upper/lower 8.5% Lipschitz envelopes on the road graph
@@ -285,14 +356,14 @@ def main():
         tags=way['tags']
         if tags.get('tunnel') not in (None,'no'): continue
         if tags.get('access') in ('no','private') and tags.get('bus') not in ('yes','designated'): continue
+        is_bridge=tags.get('bridge') not in (None,'no')
         for (ax,ay),(bx,by) in zip(way['points'],way['points'][1:]):
-            if not inside_bounds(*unproject((ax+bx)/2,(ay+by)/2)): continue
-            if not in_polygon((ax+bx)/2,(ay+by)/2,coast) and tags.get('bridge') in (None,'no'): continue
+            if selected_segment((ax,ay),(bx,by),is_bridge) is None: continue
             a=(round(ax,6),round(ay,6)); b=(round(bx,6),round(by,6))
             distance=math.dist(a,b)
             if distance<.01: continue
             graph[a].append((b,distance*.085)); graph[b].append((a,distance*.085))
-            if tags.get('bridge') not in (None,'no'): bridge_nodes.update((a,b))
+            if is_bridge: bridge_nodes.update((a,b))
     for x,y in graph:
         initial[(x,y)]=statistics.median(dem.at(x+dx,y+dy) for dx in (-25.,0.,25.) for dy in (-25.,0.,25.))+.12
         if (x,y) in bridge_nodes: initial[(x,y)]=max(initial[(x,y)]+3.,12.)
@@ -353,12 +424,15 @@ def main():
             continue
         # Bridge decks need surveyed profiles. An estimated level is explicitly
         # recorded; it cannot be mistaken for DEM-derived bridge geometry.
-        for (ax,ay),(bx,by) in zip(pts,pts[1:]):
-            mid=((ax+bx)/2,(ay+by)/2)
-            if not in_polygon(*mid,coast) and not is_bridge:
+        for original_a,original_b in zip(pts,pts[1:]):
+            selected=selected_segment(original_a,original_b,is_bridge)
+            if selected is None or math.dist(*selected)<.15:
                 continue
-            if not inside_bounds(*unproject(*mid)):
-                continue
+            (ax,ay),(bx,by)=selected
+            za=road_heights[tuple(round(v,6) for v in original_a)]
+            zb=road_heights[tuple(round(v,6) for v in original_b)]
+            original_length=math.dist(original_a,original_b)
+            pieces=[]
             for tx in range(math.floor(min(ax,bx)/TILE),math.floor(max(ax,bx)/TILE)+1):
                 for ty in range(math.floor(min(ay,by)/TILE),math.floor(max(ay,by)/TILE)+1):
                     seg=geometry.clip_segment((ax-tx*TILE,ay-ty*TILE),(bx-tx*TILE,by-ty*TILE),0.,TILE)
@@ -366,21 +440,21 @@ def main():
                     (x0,y0),(x1,y1)=seg; length=math.hypot(x1-x0,y1-y0)
                     if length<.15: continue
                     gx,gy=tx*TILE+x0,ty*TILE+y0
-                    za=road_heights[(round(ax,6),round(ay,6))]
-                    zb=road_heights[(round(bx,6),round(by,6))]
-                    original_length=math.hypot(bx-ax,by-ay)
-                    t0=math.hypot(gx-ax,gy-ay)/original_length
-                    t1=math.hypot(tx*TILE+x1-ax,ty*TILE+y1-ay)/original_length
+                    t0=math.dist((gx,gy),original_a)/original_length
+                    t1=math.dist((tx*TILE+x1,ty*TILE+y1),original_a)/original_length
                     z0=za+(zb-za)*t0; z1=za+(zb-za)*t1
-                    road={'id':nextid,'prev':0,'next':0,'file':f'Splines\\{ASSET}\\{name}',
+                    road={'id':nextid,'prev':0,'next':0,'file':f'Splines\\{asset}\\{name}',
                           'x':x0,'y':y0,'z':z0,'heading':math.degrees(math.atan2(x1-x0,y1-y0))%360,
                           'length':length,'grade':(z1-z0)/length*100,'tile':(tx,ty),'end':(tx*TILE+x1,ty*TILE+y1),
                           'start':(gx,gy),'osm_way':way['id'],'name':tags.get('name:en',tags.get('name','')),
                           'bridge':is_bridge,'width':width,'z1':z1}
                     nextid+=1
                     _,tile=tile_for(gx+(x1-x0)/2,gy+(y1-y0)/2)
-                    tile['roads'].append(road); segments.append(road); road_segments.append(road)
+                    tile['roads'].append(road); pieces.append((t0,road)); road_segments.append(road)
                     retained_ways.add(way['id'])
+            if regional:
+                pieces.sort(key=lambda piece:piece[0])
+            segments.extend(road for _,road in pieces)
         for before,after in zip(segments,segments[1:]):
             if math.dist(before['end'],after['start'])<.02:
                 before['next']=after['id']; after['prev']=before['id']
@@ -423,7 +497,8 @@ def main():
     building_count=0
     for building in source.buildings:
         pts=building['points']; cx=sum(p[0] for p in pts)/len(pts); cy=sum(p[1] for p in pts)/len(pts)
-        if not in_polygon(cx,cy,coast) or geometry.polygon_area(pts)<9: continue
+        if regional and not area.contains(*unproject(cx,cy)): continue
+        if not on_land(cx,cy) or geometry.polygon_area(pts)<9: continue
         tags=building['tags']; height=10.
         try:
             height=float(tags['height'].replace(' m','')) if 'height' in tags else float(tags.get('building:levels',3))*3.2
@@ -438,7 +513,7 @@ def main():
         tile['buildings'][texture].append((vertices,triangles))
         building_count+=1
     for key,tile in list(tiles.items()):
-        sco=['[friendlyname]',f'Tsing Yi buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong','Tsing Yi']
+        sco=['[friendlyname]',f'{label} buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong',label]
         for i,(texture,parts) in enumerate(sorted(tile['buildings'].items())):
             vertices=[]; triangles=[]
             for verts,tris in parts:
@@ -449,7 +524,7 @@ def main():
             sco+=['[mesh]',f'model\\{filename}','[collision_mesh]',f'model\\{filename}']
         if tile['buildings']:
             filename=f'buildings_{key[0]}_{key[1]}.sco'; text(objects/filename,sco)
-            object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{ASSET}\\{filename}')
+            object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{filename}')
             tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
 
     # A visible custom pole is also a native bus-stop object. Use English names
@@ -459,35 +534,40 @@ def main():
     offset=len(verts); verts += [(x,y,z+2.2) for x,y,z in sign_v]
     tris += [(a+offset,b+offset,c+offset) for a,b,c in sign_t]
     mesh(models/'bus_stop.x',verts,[(a,c,b) for a,b,c in tris])
-    text(objects/'bus_stop.sco',['[friendlyname]','Tsing Yi Bus Stop','[groups]',2,'Hong Kong','Tsing Yi',
+    text(objects/'bus_stop.sco',['[friendlyname]',f'{label} Bus Stop','[groups]',2,'Hong Kong',label,
                                '[busstop]','[mesh]','model\\bus_stop.x'])
     stop_records=[]; stop_ids={}
     for sid,stop in sorted(source.stops.items()):
         x,y=project(stop['lat'],stop['lon'])
-        if not in_polygon(x,y,coast): continue
-        name=stop['tags'].get('name:en') or stop['tags'].get('ref') or f'Tsing Yi stop {sid}'
+        if not on_land(x,y): continue
+        name=stop['tags'].get('name:en') or stop['tags'].get('ref') or f'{label} stop {sid}'
         name=name.encode('ascii','replace').decode()
         surface=road_surface(x,y)
         z=surface[2] if surface else terrain_height(x,y)
-        oid,key=object_at(x,y,z,f'Sceneryobjects\\{ASSET}\\bus_stop.sco',[name,'30','0','0'])
+        oid,key=object_at(x,y,z,f'Sceneryobjects\\{asset}\\bus_stop.sco',[name,'30','0','0'])
         stop_ids[sid]=oid; stop_records.append({**stop,'name':name,'object_id':oid,'tile':key})
 
     # Place spawn points on actual road centre lines near useful local landmarks.
     # Full vehicle-width clearance remains an editor/in-game check.
     mesh(models/'spawn.x',[(0,0,0),(.01,0,0),(0,.01,0)],[(0,2,1)])
-    text(objects/'spawn.sco',['[friendlyname]','Tsing Yi Entry Point','[groups]',2,'Hong Kong','Tsing Yi',
+    text(objects/'spawn.sco',['[friendlyname]',f'{label} Entry Point','[groups]',2,'Hong Kong',label,
                             '[entrypoint]','[onlyeditor]','[mesh]','model\\spawn.x'])
     entries=[]
     landmarks=[('Tsing Yi Station',22.3586,114.1074),('Cheung On',22.3616,114.1035),
                ('Cheung Hong',22.3501,114.0996),('Tsing Yi Estate',22.3477,114.1053),
                ('Tsing Yi South',22.335,114.107),('Tsing Yi West',22.349,114.084)]
     candidates=[r for r in road_segments if not r['bridge'] and r['length']>=12 and r['width']>=6 and abs(r['grade'])<12]
+    if regional:
+        midpoint=unproject((TILE+area.xmax)/2,(TILE+area.ymax)/2)
+        landmarks=[(f'{label} road spawn',*midpoint)]
+    if not candidates:
+        raise ValueError('Selection has no suitable ground-level road for a bus spawn')
     for name,lat,lon in landmarks:
         px,py=project(lat,lon)
         road=min(candidates,key=lambda r:math.dist((px,py),r['start']))
         x=(road['start'][0]+road['end'][0])/2; y=(road['start'][1]+road['end'][1])/2
         z=(road['z']+road['z1'])/2+.15
-        oid,key=object_at(x,y,z,f'Sceneryobjects\\{ASSET}\\spawn.sco',[name],road['heading'])
+        oid,key=object_at(x,y,z,f'Sceneryobjects\\{asset}\\spawn.sco',[name],road['heading'])
         entries.append((name,oid,key,road['heading']))
 
     # Ocean is an explicit horizontal mesh. Seabed terrain is below it, using
@@ -502,9 +582,9 @@ def main():
         data=data.rsplit('}',2)[0]+'MeshMaterialList {\n1;\n2;\n0,0;;\nMaterial {\n0.08;0.29;0.39;1.0;;\n16.0;\n0.15;0.15;0.15;;\n0.0;0.0;0.0;;\n}\n}\n}\n}\n'
         p.write_text(data,encoding='ascii')
         sco=f'water_{key[0]}_{key[1]}.sco'
-        text(objects/sco,['[friendlyname]','Tsing Yi Water','[groups]',2,'Hong Kong','Tsing Yi',
+        text(objects/sco,['[friendlyname]',f'{label} Water','[groups]',2,'Hong Kong',label,
                           '[nocollision]','[mesh]',f'model\\{filename}'])
-        object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{ASSET}\\{sco}')
+        object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{sco}')
         tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
     order=sorted(tiles); indices={key:i for i,key in enumerate(order)}
     print(f'Writing {len(order)} tiles, {building_count} buildings, {len(stop_records)} stops ...',flush=True)
@@ -522,12 +602,12 @@ def main():
         text(mapdir/f'tile_{key[0]}_{key[1]}.map',lines,'utf-16')
         heights=[terrain_height(key[0]*TILE+i*5.,key[1]*TILE+j*5.) for j in range(61) for i in range(61)]
         (mapdir/f'tile_{key[0]}_{key[1]}.map.terrain').write_bytes(struct.pack('<I3721f',60,*heights))
-    gl=['[name]',ASSET,'[friendlyname]','Tsing Yi 1:1 - development','[description]',
-        'Real OSM road and building foundation. Free-drive development map; see TSING_YI.md.','[end]',
+    gl=['[name]',asset,'[friendlyname]',f'{label} 1:1 - development','[description]',
+        f'Real OSM road and building foundation. Free-drive development map; see {"README.md" if regional else "TSING_YI.md"}.','[end]',
         '[version]',14,'[NextIDCode]',nextid,'[LHT]',
         '[moneysystem]','Money\\DM\\DM.cfg','[ticketpack]','TicketPacks\\Berlin_1\\Berlin_1.otp',
-        '[years]',1988,2099,'[standarddepot]','Tsing Yi Test','[groundtex]',
-        f'Sceneryobjects\\{ASSET}\\texture\\grass.bmp',f'Sceneryobjects\\{ASSET}\\texture\\grass_detail.bmp',0,1,60,
+        '[years]',1988,2099,'[standarddepot]',f'{label} Test','[groundtex]',
+        f'Sceneryobjects\\{asset}\\texture\\grass.bmp',f'Sceneryobjects\\{asset}\\texture\\grass_detail.bmp',0,1,60,
         '[entrypoints]',len(entries)]
     for name,oid,key,heading in entries:
         tile=tiles[key]; index=next(i for i,o in enumerate(tile['objects']) if o['id']==oid); obj=tile['objects'][index]
@@ -558,8 +638,8 @@ def main():
     (mapdir/'route_references.json').write_text(json.dumps(route_refs,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     (mapdir/'bus_stops.json').write_text(json.dumps(stop_records,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     (mapdir/'authoring_issues.json').write_text(json.dumps(diagnostics,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    manifest={'generator':'Build-TsingYi.py','map':ASSET,'status':'development_free_drive_foundation',
-              'bounds_wgs84':[WEST,SOUTH,EAST,NORTH],'tile_size_metres':TILE,'tiles':len(order),
+    manifest={'generator':'Build-TsingYi.py','map':asset,'status':'development_free_drive_foundation',
+              'bounds_wgs84':list(bounds),'tile_size_metres':TILE,'tiles':len(order),
               'road_ways':len(retained_ways),'road_splines':len(road_segments),'buildings':building_count,
               'bus_stops':len(stop_records),'entrypoints':len(entries),'estimated_bridge_ways':elevated,
               'omitted_tunnel_ways':tunnel_count,'dem_grid_samples_per_degree':dem.n-1,
@@ -567,35 +647,63 @@ def main():
               'source_sha256':{p.name:hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in (source_path,dem_path)},
               'limitations':['No authored junction AI connectors or signal control','Bridge deck elevations are estimated',
                              'Tunnel roads omitted until portals and terrain cuts are authored',
-                             'No scheduled passenger routes; OSM 248M/249M references supplied',
+                             'No scheduled passenger routes',
                              'Road profiles are engineered from DEM with an 8.5% cap, not surveyed elevations',
                              'Generic building extrusions; OSM multipolygon buildings not imported',
                              'Runtime driving and performance validation pending']}
+    if regional:
+        manifest['limitations'] += [
+            'Coastline gaps use DEM land classification',
+            'Roads end at the selected bounds and need connections to adjoining areas',
+            'Terrain-only padding surrounds the selected road area']
     (mapdir/'build_manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # Compact geographic review data, also used by the standalone local viewer.
     preview={'coast':coast,'roads':[{'start':r['start'],'end':r['end'],'bridge':r['bridge'],'name':r['name']} for r in road_segments],
              'stops':[{'x':project(s['lat'],s['lon'])[0],'y':project(s['lat'],s['lon'])[1],'name':s['name']} for s in stop_records],
              'manifest':manifest}
     (mapdir/'preview_data.json').write_text(json.dumps(preview,ensure_ascii=False),encoding='utf-8')
-    timetable_spec=importlib.util.spec_from_file_location('tsingyi_timetable',Path(__file__).with_name('Generate-TsingYi-Timetable.py'))
-    timetable_module=importlib.util.module_from_spec(timetable_spec)
-    timetable_spec.loader.exec_module(timetable_module)
-    timetable_module.generate(stage)
+    if not regional:
+        timetable_spec=importlib.util.spec_from_file_location('tsingyi_timetable',Path(__file__).with_name('Generate-TsingYi-Timetable.py'))
+        timetable_module=importlib.util.module_from_spec(timetable_spec)
+        timetable_spec.loader.exec_module(timetable_module)
+        timetable_module.generate(stage)
     road_spec=importlib.util.spec_from_file_location('tsingyi_road_contact',Path(__file__).with_name('Repair-TsingYi-Roads.py'))
     road_module=importlib.util.module_from_spec(road_spec)
     road_spec.loader.exec_module(road_module)
-    road_module.repair(stage)
+    road_module.repair(stage, asset=asset)
+    if regional:
+        validator_spec=importlib.util.spec_from_file_location('regional_validator',Path(__file__).with_name('Validate-TsingYi.py'))
+        validator=importlib.util.module_from_spec(validator_spec)
+        validator_spec.loader.exec_module(validator)
+        report=validator.validate(stage, asset=asset)
+        if not report['passed']:
+            raise ValueError('Regional validation failed: '+str(report['errors'][:10]))
+        (mapdir/'offline_validation.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     manifest=json.loads((mapdir/'build_manifest.json').read_text(encoding='utf-8'))
     # Replace only the three dedicated generated folders. Preserve the previous
     # build under work/ instead of deleting it or touching any prototype map.
     backup=work/('tsingyi-previous-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f'))
-    for category in ('maps','Sceneryobjects','Splines'):
-        target=root/category/ASSET
-        if target.exists():
-            (backup/category).mkdir(parents=True,exist_ok=True)
-            shutil.move(str(target),str(backup/category/ASSET))
-        target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.move(str(stage/category/ASSET),str(target))
+    moved=[]; published=[]
+    try:
+        for category in ('maps','Sceneryobjects','Splines'):
+            target=(root/category/asset).resolve()
+            if not target.is_relative_to(root):
+                raise ValueError(f'Output escapes the build root: {target}')
+            if target.exists():
+                (backup/category).mkdir(parents=True,exist_ok=True)
+                saved=backup/category/asset
+                shutil.move(str(target),str(saved))
+                moved.append((target,saved))
+            target.parent.mkdir(parents=True,exist_ok=True)
+            pending=stage/category/asset
+            shutil.move(str(pending),str(target))
+            published.append((target,pending))
+    except BaseException:
+        for target,pending in reversed(published):
+            shutil.move(str(target),str(pending))
+        for target,saved in reversed(moved):
+            shutil.move(str(saved),str(target))
+        raise
     print(json.dumps(manifest,indent=2),flush=True)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate generated Tsing Yi references, native records, and terrain continuity.
+"""Validate generated map references, native records, and terrain continuity.
 
 This is an offline structural check; it does not certify runtime drivability.
 """
@@ -18,8 +18,8 @@ def read(path):
     return raw.decode('utf-16' if raw[:2] in (b'\xff\xfe',b'\xfe\xff') else 'ascii').replace('\r\n','\n')
 
 
-def validate(root):
-    root=Path(root); folder=root/'maps'/'HK_TsingYi'
+def validate(root, *, asset='HK_TsingYi'):
+    root=Path(root); folder=root/'maps'/asset
     errors=[]; cfg=read(folder/'global.cfg'); lines=cfg.splitlines()
     entries=[(int(x),int(y),name) for x,y,name in re.findall(r'\[map\]\n(-?\d+)\n(-?\d+)\n([^\n]+)',cfg)]
     if not entries or len(entries)!=len(set((x,y) for x,y,_ in entries)):
@@ -143,12 +143,12 @@ def validate(root):
     if 'road_contact_repair' in manifest:
         spec=importlib.util.spec_from_file_location('tsingyi_road_checks',Path(__file__).with_name('Repair-TsingYi-Roads.py'))
         module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        contact=module.repair(root,audit_only=True)
+        contact=module.repair(root,audit_only=True,asset=asset)
         report['road_contact']={k:v for k,v in contact.items() if k!='surface_object_ids'}
         if contact['terrain_vertices_lowered']:
             errors.append('Terrain still intrudes into the required road clearance envelope')
         for key,oid in contact['surface_object_ids'].items():
-            sco=root/'Sceneryobjects/HK_TsingYi'/f'road_join_{key}.sco'
+            sco=root/'Sceneryobjects'/asset/f'road_join_{key}.sco'
             if oid not in ids or not sco.exists() or '[surface]' not in read(sco) or '[collision_mesh]' not in read(sco):
                 errors.append(f'Missing drivable joining surface at {key}')
         report['passed']=not errors
@@ -158,8 +158,12 @@ def validate(root):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[2])
+    parser.add_argument('--asset',default='HK_TsingYi',help='Map folder name under maps/')
     parser.add_argument('--report',type=Path)
-    args=parser.parse_args(); result=validate(args.root)
+    args=parser.parse_args()
+    if not re.fullmatch(r'HK_TsingYi|HK_Region_[A-Za-z0-9][A-Za-z0-9_]{0,39}', args.asset):
+        parser.error('Expected HK_TsingYi or a generated HK_Region_* map name')
+    result=validate(args.root,asset=args.asset)
     if args.report:
         args.report.parent.mkdir(parents=True,exist_ok=True)
         args.report.write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')

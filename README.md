@@ -2,7 +2,7 @@
 
 Hong Kong map-generation tools, route catalogues, HOF data and browser previews for OMSI 2 / OpenOMSI.
 
-**Current status / 目前進度** · 26 November 2026
+**Current status / 目前進度** · 29 November 2026
 
 **Tsing Yi / 青衣** (`HK_TsingYi`) is the first area built from real-world terrain and OpenStreetMap data. The latest rebuild corrects the imported road elevations and includes the provisional `248M_TEST` timetable. The offline validator passed. OMSI loading, driving, passenger operation and frame rate still need in-game checks.
 
@@ -11,6 +11,7 @@ Hong Kong map-generation tools, route catalogues, HOF data and browser previews 
 | Build / 版本 | Purpose / 用途 | Guide / 文件 |
 | --- | --- | --- |
 | `HK_TsingYi` | Tsing Yi development build with corrected road elevations, road-contact repair and provisional 248M test service | [Tsing Yi build, installation and test guide](TSING_YI.md) |
+| `HK_Region_Kwai_Tsing` | Eastern Tsing Yi and part of Kwai Chung, generated from selected bounds | Selected-area commands below |
 | `HK_BigMap` | Experimental map built from partial district extracts, with gaps between areas | [BigMap implementation notes](BIGMAP.md) |
 | `HP1C_*` | Earlier 19-area data scaffold and district converter; separate from the Tsing Yi build | Earlier HP1C workflow below |
 
@@ -19,8 +20,8 @@ Hong Kong map-generation tools, route catalogues, HOF data and browser previews 
 The Tsing Yi builder converts OpenStreetMap roads, building footprints and
 coastline, along with Skadi terrain heights, into native OMSI 2 assets. The
 workflow takes inspiration from real-world map imports in Cities: Skylines II.
-The current tools build Tsing Yi and let you select other areas for road coverage
-planning. Building other areas from a browser selection is still in development.
+The current tools build Tsing Yi and other rectangular selections through the
+command line. A browser area selector is still in development.
 [Earth2Cities reference](https://mods.paradoxplaza.com/mods/140919/Windows)
 
 The cached Hong Kong extract contains **6,342 road-bearing 300 m tiles** for
@@ -41,6 +42,39 @@ source road length by surface, bridge and tunnel, and whether the tile is regist
 in `HK_BigMap`. Use `--bounds WEST SOUTH EAST NORTH` to measure a smaller area
 in WGS84 longitude and latitude. Without that option, the planner measures the
 full extract, including roads beyond Hong Kong's administrative boundary.
+
+### Build a selected area / 建立指定範圍
+
+After fetching the cached inputs, supply a region name and WGS84 bounds
+in the order west, south, east, north. This example selects eastern Tsing Yi
+and part of Kwai Chung.
+
+```powershell
+.\work\venv\Scripts\python.exe src/scripts/Build-TsingYi.py --region Kwai_Tsing --bounds 114.103 22.351 114.144 22.377
+.\work\venv\Scripts\python.exe src/scripts/Validate-TsingYi.py --root work/hk-regions/HK_Region_Kwai_Tsing --asset HK_Region_Kwai_Tsing
+```
+
+The builder writes `maps`, `Splines` and `Sceneryobjects` under
+`work/hk-regions/HK_Region_Kwai_Tsing/`. It runs terrain-contact repair and
+offline validation before publishing the three folders. Previous regional
+builds are backed up in that area's `work/` directory. Generated assets stay local.
+
+The retained Kwai Tsing build has **204 tiles, 15,547 road splines, 3,674 generic
+buildings, 616 bus stops and one entrypoint**. Its offline validator passed,
+with zero measured terrain seam difference and a maximum road grade of about
+8.5%. Runtime loading, driving and performance still need in-game checks.
+
+The regional importer currently supports selections within the cached N22E114
+DEM tile, from 114°E to 115°E and 22°N to 23°N. Each region has a separate
+coordinate origin. Joining regional builds into one territory-wide map still
+requires a shared coordinate grid and authored road connections.
+
+Copy the generated `maps`, `Splines` and `Sceneryobjects` folders into the
+OMSI 2 installation to install a regional development build. The map menu name
+for this example is **Kwai Tsing 1:1 - development**. Regional builds include a
+road-based spawn and bus-stop objects. Timetable services, junction AI connectors,
+signals and tunnel interiors still require authoring. Bridges use estimated
+elevations, and gaps in coastline data use a terrain-based land estimate.
 
 The older district extracts do not establish complete Hong Kong road coverage. A route appearing in the CSV catalogue or HOF is not proof that its road path, timetable or passenger service is playable.
 

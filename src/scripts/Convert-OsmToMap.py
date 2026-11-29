@@ -98,13 +98,14 @@ class Projector:
         return x, y
 
 
-def clip_segment(p1, p2, lo, hi):
-    """Liang-Barsky clip of segment p1->p2 to the axis-aligned rect [lo,hi]^2.
+def clip_segment(p1, p2, lo, hi, y_bounds=None):
+    """Liang-Barsky clip to a square, or a rectangle with separate y bounds.
     Returns (a, b) clipped endpoints or None if fully outside."""
     dx = p2[0] - p1[0]
     dy = p2[1] - p1[1]
     t0, t1 = 0.0, 1.0
-    for p, d in ((p1[0], dx), (p1[1], dy)):
+    ymin, ymax = y_bounds if y_bounds is not None else (lo, hi)
+    for p, d, lo, hi in ((p1[0], dx, lo, hi), (p1[1], dy, ymin, ymax)):
         if abs(d) < 1e-12:
             if p < lo or p > hi:
                 return None

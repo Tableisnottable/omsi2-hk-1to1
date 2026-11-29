@@ -75,8 +75,8 @@ def subtract(poly, cutter):
     return pieces
 
 
-def inventory(root, helper):
-    folder = root/'maps/HK_TsingYi'
+def inventory(root, helper, asset='HK_TsingYi'):
+    folder = root/'maps'/asset
     cfg = helper.read(folder/'global.cfg')
     tiles = []; roads = []; nodes = defaultdict(list)
     for tx, ty, name in re.findall(r'\[map\]\s*\n(-?\d+)\s*\n(-?\d+)\s*\n([^\r\n]+)', cfg):
@@ -187,16 +187,18 @@ def mesh_text(polygons, tx, ty):
     return '\r\n'.join(lines)+'\r\n'
 
 
-def repair(root, audit_only=False):
+def repair(root, audit_only=False, *, asset='HK_TsingYi'):
     root = Path(root).resolve(); helper = load_helper()
-    cfg, tiles, roads, nodes = inventory(root, helper)
+    cfg, tiles, roads, nodes = inventory(root, helper, asset)
     patches = connectors(nodes); caps, cells = terrain_caps(roads, patches)
-    folder = root/'maps/HK_TsingYi'; objects = root/'Sceneryobjects/HK_TsingYi'
+    folder = root/'maps'/asset; objects = root/'Sceneryobjects'/asset
+    tile_keys = {(x,y) for x,y,_,_ in tiles}
+    label = 'Tsing Yi' if asset == 'HK_TsingYi' else asset.removeprefix('HK_Region_').replace('_', ' ')
     grouped = defaultdict(list)
     for poly, z in patches:
         tx, ty = math.floor(poly[0][0]/300), math.floor(poly[0][1]/300)
         # Object assignment must use a tile that actually exists.
-        if (tx,ty) not in {(x,y) for x,y,_,_ in tiles}:
+        if (tx,ty) not in tile_keys:
             raise ValueError(f'Join lies outside generated tiles: {tx},{ty}')
         grouped[tx,ty].append((poly,z))
     manifest = json.loads((folder/'build_manifest.json').read_text(encoding='utf-8'))
@@ -223,13 +225,13 @@ def repair(root, audit_only=False):
             oid = existing.get(key)
             if oid is None:
                 oid = nextid; nextid += 1
-                data += ['', '[object]', '0', f'Sceneryobjects\\HK_TsingYi\\road_join_{key}.sco',
+                data += ['', '[object]', '0', f'Sceneryobjects\\{asset}\\road_join_{key}.sco',
                          str(oid), '0', '0', '0', '0', '0', '0', '0', '']
             ids[key] = oid
             pending[path] = ('\r\n'.join(data)+'\r\n').encode('utf-16')
             pending[objects/f'model/road_join_{key}.x'] = mesh_text(grouped[tx,ty],tx,ty).encode('ascii')
             pending[objects/f'road_join_{key}.sco'] = ('\r\n'.join([
-                '[friendlyname]', f'Tsing Yi road joins {key}', '[groups]', '2', 'Hong Kong', 'Tsing Yi',
+                '[friendlyname]', f'{label} road joins {key}', '[groups]', '2', 'Hong Kong', label,
                 '[rendertype]', 'surface', '[fixed]', '[absheight]', '[surface]',
                 '[collision_mesh]', f'model\\road_join_{key}.x', '[mesh]', f'model\\road_join_{key}.x', ''])).encode('ascii')
     report = dict(road_pieces=len(roads), uncovered_join_polygons=len(patches), surface_tiles=len(grouped),
@@ -242,7 +244,7 @@ def repair(root, audit_only=False):
         return report
     cfg = re.sub(r'(\[NextIDCode\]\s*\n)\d+', lambda m:m[1]+str(nextid), cfg)
     pending[folder/'global.cfg'] = (cfg.replace('\r\n','\n').replace('\n','\r\n')).encode('utf-16')
-    pending[objects/'texture/asphalt.bmp'] = (root/'Splines/HK_TsingYi/texture/asphalt.bmp').read_bytes()
+    pending[objects/'texture/asphalt.bmp'] = (root/'Splines'/asset/'texture/asphalt.bmp').read_bytes()
     manifest['road_contact_repair'] = report
     pending[folder/'build_manifest.json'] = (json.dumps(manifest,indent=2)+'\n').encode('utf-8')
     preview_path = folder/'preview_data.json'
