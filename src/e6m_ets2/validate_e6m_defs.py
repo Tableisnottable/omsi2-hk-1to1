@@ -5,7 +5,7 @@ This preflight is deliberately separate from the generator. It is not an ETS2 ru
 from pathlib import Path, PurePosixPath
 import json, re, struct, zipfile
 
-from settings import ROOT, VERSION
+from settings import ROOT, VERSION, COACH_SOURCES
 PACKAGE=ROOT/'outputs/E6M_ETS2/ADL_E6M_ETS2_Test_v0.1.scs'
 STOCK=ROOT/'work/ets2_def'
 BUS_DLC=ROOT/'work/coach_dlc_extract'
@@ -173,7 +173,22 @@ def main():
                 bus_config_count+=1
                 vehicle=defs['.bus']
                 assert vehicle['type']=='vehicle'
-                assert len(vehicle['attrs']['accessories[]'])==20
+                refs = vehicle['attrs']['accessories[]']
+                assert '.chassis' in refs and '.tank' in refs, f'{path}: missing chassis or fuel tank'
+                chassis_path = defs['.chassis']['attrs']['data_path'][0].lstrip('/')
+                chassis = next(iter(units(chassis_path).values()))['attrs']
+                coach_axles = len(chassis['residual_travel[]'])
+                assert coach_axles in (2, 3)
+                for field in ('powered_axle', 'steerable_axle', 'liftable_axle'):
+                    assert len(chassis[field+'[]']) == coach_axles, f'{path}: wrong {field} count'
+                tank_path = defs['.tank']['attrs']['data_path'][0].lstrip('/')
+                assert defs['.tank']['type'] == 'vehicle_addon_accessory'
+                tank = next(iter(units(tank_path).values()))
+                assert tank['type'] == 'accessory_addon_tank_data'
+                assert float(tank['attrs']['fuel_tank_size'][0]) > 0
+                assert '/'+tank_path in chassis['defaults[]']
+                units(chassis['lamp_setup'][0].lstrip('/'))
+                assert len(refs) == 9 + 4 * coach_axles
                 wheel_offsets={}
                 for ref in vehicle['attrs']['accessories[]']:
                     item=defs[ref]
@@ -184,11 +199,14 @@ def main():
                         category=PurePosixPath(target).parts[2]
                         wheel_offsets.setdefault(category,[]).append(int(item['attrs']['offset'][0]))
                     accessory_count+=1
-                expected_bus={'a_tire':[0,2],'a_disc':[0,2],'a_hub':[0,2],'a_nuts':[0,2], 'b_tire':[0],'b_disc':[0],'b_hub':[0],'b_nuts':[0]}
+                expected_bus = {
+                    f'{group}_{item}': [0, 2] if group == 'a' and coach_axles == 3 else [0]
+                    for group in ('a', 'b') for item in ('tire', 'disc', 'hub', 'nuts')
+                }
                 assert {k:sorted(v) for k,v in wheel_offsets.items()}==expected_bus, f'{path}: incomplete coach axle wheel coverage {wheel_offsets}'
         # Verify the two custom cameras actually exist in the camera registry files.
         camera_registrations=0
-        coach_ids = ('adl.e6m', 'adl.atenu', 'volvo.v6b')
+        coach_ids = ('adl.e6m', *(key.replace('_', '.') for key in COACH_SOURCES))
         for model in coach_ids:
             for suffix in ('','.oculus'):
                 name=f'camera.interior.{model}{suffix}'
@@ -203,10 +221,12 @@ def main():
             units(path)
         for coach_id in coach_ids:
             folder = f'def/vehicle/bus/{coach_id}.coach'
-            brand = coach_id.split('.')[0]
+            brand = 'volvo' if coach_id.startswith('volvo.') else 'scania'
             model_key = coach_id.replace('.', '_')
+            coach_axles = 2 if coach_id == 'scania.asb' else 3
+            chassis_id = '4x2' if coach_axles == 2 else '6x2'
             assert f'def/vehicle/bus_dealer/{brand}/{model_key}.sii' in names
-            assert f'def/vehicle/bus_desktop/{coach_id}.sii' in names
+            assert f'def/vehicle/bus_desktop/{model_key}.sii' in names
             bus_data = parsed[f'{folder}/data.sii'][f'vehicle.{coach_id}.coach']['attrs']
             assert bus_data['interior_camera'][0] == f'camera.interior.{coach_id}'
             fallbacks = dict(value.split('|', 1) for value in bus_data['fallback[]'])
@@ -214,15 +234,17 @@ def main():
                              'a_tire','a_disc','a_hub','a_nuts','b_tire','b_disc','b_hub','b_nuts'):
                 parent = 'def/vehicle' if category.startswith(('a_', 'b_')) else folder
                 units(f'{parent}/{category}/{fallbacks[category]}')
-            bus_chassis = parsed[f'{folder}/chassis/6x2.sii'][f'6x2.{coach_id}.coach.chassis']['attrs']
+            bus_chassis = parsed[f'{folder}/chassis/{chassis_id}.sii'][f'{chassis_id}.{coach_id}.coach.chassis']['attrs']
             assert bus_chassis['suspension_class'][0] == 'bus'
             assert int(bus_chassis['passenger_capacity'][0]) > 0
-            assert len(bus_chassis['residual_travel[]']) == 3
+            assert len(bus_chassis['residual_travel[]']) == coach_axles
         assert bus_config_count == 2 * len(coach_ids), 'Expected dealer and browser presets for every coach'
         assert not any(path.startswith('def/vehicle/bus_line/') for path in names), 'Coach jobs require boarding validation'
         model_checks={}
         coach_wheels = {'wheel_a_0','wheel_a_1','wheel_a_2','wheel_a_3','wheel_b_0','wheel_b_1'}
-        models = [(coach_id.replace('.', '_'), 'coach', coach_wheels) for coach_id in coach_ids]
+        models = [(coach_id.replace('.', '_'), 'coach',
+                   coach_wheels - {'wheel_a_2', 'wheel_a_3'} if coach_id == 'scania.asb' else coach_wheels)
+                  for coach_id in coach_ids]
         models.append(('adl_e6m','truck',{'wheel_f_0_0','wheel_f_1_0','wheel_r_0_0','wheel_r_1_0','wheel_r_2_0','wheel_r_3_0'}))
         for model_key,kind,expected in models:
             path=f'vehicle/truck/{model_key}/{kind}.pmg'
@@ -230,8 +252,9 @@ def main():
             actual={name for name in locators if name.startswith('wheel_')}
             assert actual==expected, f'{model_key}/{kind}: compiled wheel locators {actual} differ from {expected}'
             positions=[locators[name] for name in sorted(actual)]
-            assert len({round(p[2],3) for p in positions})==3, f'{model_key}/{kind}: wheels do not cover three longitudinal axle positions'
-            assert sum(p[0]<0 for p in positions)==3 and sum(p[0]>0 for p in positions)==3
+            axles = len(expected) // 2
+            assert len({round(p[2],3) for p in positions})==axles, f'{model_key}/{kind}: wrong longitudinal axle positions'
+            assert sum(p[0]<0 for p in positions)==axles and sum(p[0]>0 for p in positions)==axles
             model_checks[f'{model_key}_{kind}']=sorted(actual)
         dds_count=0
         for path in sorted(names):
@@ -252,7 +275,8 @@ def main():
         for coach_id in coach_ids:
             vehicle_models.append((coach_id.replace('.', '_'), f'bus/{coach_id}.coach', 'coach', coach_id.split('.')[1]))
         for model_key, folder, kind, cabin in vehicle_models:
-            for category, model in (('chassis/6x2.sii', kind), (f'cabin/{cabin}.sii', kind), ('interior/rhd.sii', 'interior')):
+            chassis_id = '4x2' if model_key == 'scania_asb' else '6x2'
+            for category, model in ((f'chassis/{chassis_id}.sii', kind), (f'cabin/{cabin}.sii', kind), ('interior/rhd.sii', 'interior')):
                 path = f'def/vehicle/{folder}/{category}'
                 attrs = next(iter(parsed[path].values()))['attrs']
                 expected = f'vehicle/truck/{model_key}/{model}.pmd'

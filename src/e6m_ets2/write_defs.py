@@ -220,7 +220,6 @@ def main():
  collision: "/vehicle/truck/adl_e6m/truck.pmc"
  variant: chs_6x2
  look: default
- tank_size: 350
  adblue_tank_size: 40
  residual_travel[]: 0.08
  residual_travel[]: 0.08
@@ -241,6 +240,8 @@ def main():
  kerb_weight[1]: 6600
  kerb_weight[2]: 3200
  cog_height: 1.5
+ lamp_setup: "/def/vehicle/bus/scania.touring_23/lamp_setup.sii"
+ defaults[]: "/def/vehicle/bus/adl.e6m/accessory/tank/350l.sii"
  suitable_for[]: "e6m.adl.e6m.cabin"
  @include "/def/vehicle/bus/scania.touring_23/chassis/sound.sui"
 ''')
@@ -331,7 +332,15 @@ def main():
 ''')
     bus_light=light.replace('std.adl.e6m.head_light','std.adl.e6m.coach.head_light')
     put(bus_prefix+'head_light/standard.sii',bus_light)
-    bus_acc=[('data','vehicle_accessory','data.sii'),('chassis','vehicle_accessory','chassis/6x2.sii'),('cabin','vehicle_accessory','cabin/e6m.sii'),('engine','vehicle_accessory','engine/isl9.sii'),('transm','vehicle_accessory','transmission/ecolife.sii'),('interior','vehicle_accessory','interior/rhd.sii'),('headl','vehicle_accessory','head_light/standard.sii'),('paint','vehicle_paint_job_accessory','paint_job/kmb.sii')]
+    bus_unit('accessory/tank/350l.sii','accessory_addon_tank_data','350l.adl.e6m.tank','''
+ name: "350 L fuel tank"
+ price: 1000
+ unlock: 0
+ part_type: factory
+ exterior_model: "/vehicle/share/models/accessory/generic/empty.pmd"
+ fuel_tank_size: 350.0
+''')
+    bus_acc=[('data','vehicle_accessory','data.sii'),('chassis','vehicle_accessory','chassis/6x2.sii'),('cabin','vehicle_accessory','cabin/e6m.sii'),('engine','vehicle_accessory','engine/isl9.sii'),('transm','vehicle_accessory','transmission/ecolife.sii'),('interior','vehicle_accessory','interior/rhd.sii'),('headl','vehicle_accessory','head_light/standard.sii'),('paint','vehicle_paint_job_accessory','paint_job/kmb.sii'),('tank','vehicle_addon_accessory','accessory/tank/350l.sii')]
     bus_wheels={'a_tire':('1',0),'a_tire2':('1',2),'a_disc':('front_disc_02_matt_gray',0),'a_disc2':('front_disc_02_matt_gray',2),'a_hub':('front_hub_01',0),'a_hub2':('front_hub_01',2),'a_nuts':('front_nuts_01_steel',0),'a_nuts2':('front_nuts_01_steel',2),'b_tire':('1',0),'b_disc':('rear_disc_01_matt_gray',0),'b_hub':('rear_hub_01',0),'b_nuts':('rear_nuts_01_steel',0)}
     for cat,(name,offset) in bus_wheels.items():
         target=cat[:-1] if cat.endswith('2') else cat
@@ -342,7 +351,7 @@ def main():
         bus_preset+=f'{typ} : .{name} {{\n data_path: "{path if path.startswith("/") else "/"+bus_prefix+path}"\n'+(f' offset: {offset[0]}\n' if offset else '')+'}\n'
     bus_preset+='}\n'
     # Keep quick jobs disabled until boarding and animated doors are verified.
-    for where in ('bus_dealer/adl/adl_e6m.sii','bus_desktop/adl.e6m.sii'):
+    for where in ('bus_dealer/scania/adl_e6m.sii','bus_desktop/adl_e6m.sii'):
         put('def/vehicle/'+where,bus_preset)
     for old_root in (BASE,ROOT/'work/tools/conversion/rsrc/e6m/@cache'):
         obsolete=old_root/'def/vehicle/bus_line/adl_e6m.sii'

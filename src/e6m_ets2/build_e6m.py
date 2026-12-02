@@ -117,7 +117,7 @@ def read_meshes():
         mat_indices=[material(m,block) for m in d[3]]
         triangle_mats=np.asarray([mat_indices[t[1]] if mat_indices[t[1]] is not None else -1 for t in d[2]])
         keep=triangle_mats>=0
-        mesh={'name':name, 'positions':positions, 'normals':normals, 'uv':uv, 'faces':faces[keep], 'mat_ids':triangle_mats[keep], 'wheel':name.lower().startswith('whl')}
+        mesh={'name':name, 'positions':positions, 'normals':normals, 'uv':uv, 'faces':faces[keep], 'mat_ids':triangle_mats[keep], 'wheel':Path(name.replace('\\', '/')).name.lower().startswith('whl')}
         MESHES.append(mesh)
         REPORT['meshes'].append({'name':name,'triangles':int(keep.sum()),'wheel':mesh['wheel']})
 

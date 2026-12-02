@@ -135,7 +135,8 @@ def export(bus_file: Path, key: str) -> dict:
     collision_body = [mesh for mesh in body
                       if not re.search(r"mirror|spiegel|shadow", mesh["name"], re.IGNORECASE)] or body
     collision_bounds = bounds(collision_body)
-    steering = next((mesh for mesh in builder.MESHES if "strw" in mesh["name"].lower()), None)
+    steering = next((mesh for mesh in builder.MESHES
+                     if Path(mesh["name"]).stem.lower().endswith("strw")), None)
     if steering is None:
         raise ValueError("No steering-wheel mesh found; cabin locator needs manual setup")
     wheel_center = center(steering)
@@ -170,8 +171,9 @@ def export(bus_file: Path, key: str) -> dict:
         for stem, hook in (("lr", "rearl"), ("lb", "brakel"), ("lv", "reversel")):
             locators.append({"name": f"{stem}_{side}", "pos": (x, bottom + 0.8, rear_z),
                              "part": "cab", "rot": (0, 0, 1, 0), "hookup": f"flare.vehicle.{hook}"})
+    chassis_variant = "chs_4x2" if len(axles) == 2 else "chs_6x2"
     builder.write_model("coach", body, locators=locators,
-                        variants={"chs_6x2": {"cab": 0, "chs": 1}, "bus_cab": {"cab": 1, "chs": 0}})
+                        variants={chassis_variant: {"cab": 0, "chs": 1}, "bus_cab": {"cab": 1, "chs": 0}})
     builder.write_model("interior", body, part="base", offset=eye)
     collision_width = collision_bounds[0][1] - collision_bounds[0][0]
     collision_bottom, collision_top = collision_bounds[1]

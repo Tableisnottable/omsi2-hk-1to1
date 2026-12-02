@@ -1,10 +1,12 @@
 # Local KMB bus conversions for ETS2
 
-Version 0.3.1 targets ETS2 1.62.3.3 and includes the E6M, ATENU, and Volvo B8L
-V6B in Coach Mode. The V6B uses measured axle positions, an OMSI-derived D8K350
-torque curve and EcoLife ratios, and estimated axle weights. This version also
-corrects the ATENU cabin variant reference and centres its collision box on
-the exported body. Dealer preview, purchasing, and driving await in-game testing.
+Version 0.3.2 targets ETS2 1.62.3.3 and adds the two-axle Scania K230UB ASB
+alongside E6M, ATENU and Volvo B8L V6B. It uses the stock Scania and Volvo
+dealer folders, follows the stock bus browser filename convention, and adds
+explicit fuel tank accessories and lamp setups to the coach chassis. The ASB
+uses provisional drivetrain and capacity values and a placeholder for one
+missing display texture. Dealer preview, purchasing and driving await in-game
+testing. See the [Hong Kong fleet list](HK_FLEET.md) for the remaining types.
 
 ## Crash investigation
 
@@ -13,6 +15,10 @@ scans the package in Mod Manager, but does not record the E6M mod becoming activ
 It also warns that `bus` is an unknown package category, so version 0.2.2 removes
 that category while retaining the native Coach Mode dealer definitions. The
 separate crash file is from March 23, 2025 on ETS2 1.53.3.21, not this test.
+
+A crash was reported on 0.3.1. The available logs predate that build, so the
+current cause remains unconfirmed. The isolated test below writes a separate
+log and starts with a separate ETS2 profile directory.
 
 The 0.1.2 repair added rear wheel accessories at offset 2 and resized seven
 undersized textures to 4x4 before DDS compilation. This version also fixes
@@ -67,7 +73,7 @@ python .\src\e6m_ets2\build_bus_geometry.py 'A:\SteamLibrary\steamapps\common\OM
 ```
 
 The geometry exporter writes intermediate model files. The build command below
-exports the three included buses, generates their definitions, compiles the
+exports the included buses, generates their definitions, compiles the
 models, packages the mod, and checks the package. The other inventoried buses
 still need geometry and definitions.
 
@@ -91,7 +97,7 @@ this repository. It needs:
 
 The OMSI input defaults to
 `A:\SteamLibrary\steamapps\common\OMSI 2\Vehicles\ADL_E500MMC_KMB_E6M`;
-override with `E6M_OMSI_BUS`. The ATENU and V6B default to sibling packages in
+override with `E6M_OMSI_BUS`. The other buses default to sibling packages in
 the same Vehicles directory. Set `E6M_OMSI_VEHICLES` to choose a different
 Vehicles directory for those buses. `E6M_ETS2_HOME` overrides the normal
 Documents game home.
@@ -110,9 +116,16 @@ SHA256. A static pass does not confirm playability.
 
 ## Test
 
-Restart ETS2, use a separate test profile, and activate **KMB Bus Conversion
-Pack - E6M, ATENU and V6B**. In Coach Mode, look for E6M and ATENU under ADL and
-B8L V6B under Volvo. These locations follow the packaged dealer and browser
+Prepare a separate game home after building the package:
+
+```powershell
+python .\src\e6m_ets2\prepare_test.py
+```
+
+With ETS2 closed and Steam running, open the generated **Start ETS2 Coach
+Test.cmd**, create a local test profile, and activate only **Hong Kong Bus
+Conversion Pack**. In Coach Mode, look for E6M, ATENU and K230UB ASB under Scania
+and B8L V6B under Volvo. These locations follow the packaged dealer and browser
 presets and await an in-game check. The E6M truck prototype
 remains at Access Mod Dealer / Scania. Use F2 virtual mirrors and automatic
 transmission. Dashboard controls, destination displays, animated doors, wipers,
