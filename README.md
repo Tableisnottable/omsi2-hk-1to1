@@ -2,6 +2,16 @@
 
 Hong Kong map-generation tools, route catalogues, HOF data and browser previews for OMSI 2 / OpenOMSI.
 
+The bus work covers real Hong Kong vehicle models, routes, stop sequences and
+published service periods. The latest local Tsing Yi timetable adds KMB 248M,
+249M and 49M, with 826 departures across three day classes and a development
+fleet using the installed E6M, ATENU, Volvo B8L V6B and Enviro200 AAU packages.
+Running times, individual departures within frequency periods and vehicle
+duties use documented assumptions. Driving and vehicle operation await an
+in-game check. Full Hong Kong fleet and route coverage is in progress.
+[Bus data, fleet coverage and timetable build](routes/README.md)
+
+
 **Current status / 目前進度** · 29 November 2026
 
 **Tsing Yi / 青衣** (`HK_TsingYi`) is the first area built from real-world terrain and OpenStreetMap data. The latest rebuild corrects the imported road elevations and includes the provisional `248M_TEST` timetable. The offline validator passed. OMSI loading, driving, passenger operation and frame rate still need in-game checks.

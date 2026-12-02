@@ -106,9 +106,11 @@ def shortest(start, end, lanes, adjacency):
     return None
 
 
-def plan(stops, lanes, adjacency):
+def plan(stops, lanes, adjacency, platform_anchors=None):
     # Select one consistent lane per stop for both incoming and outgoing links.
-    choices = [candidates(s, lanes) for s in stops]
+    anchors = platform_anchors or {}
+    choices = [[anchors[s.get('object_id')]] if s.get('object_id') in anchors else candidates(s, lanes)
+               for s in stops]
     if any(not c for c in choices):
         raise ValueError('A platform has no road lane within 65 metres')
     costs = [c[0]*6 for c in choices[0]]; histories = [[] for _ in costs]
