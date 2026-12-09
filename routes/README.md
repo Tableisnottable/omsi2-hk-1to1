@@ -33,7 +33,13 @@ URL and generation timestamp.
 ordered stop sequences and stop locations, plus the operator's published
 timetable records. Timetable rows identify service-day classes, first and last
 service windows, published headway ranges, and exact departures where provided.
-Build a local snapshot and audit it against the Tsing Yi road graph with:
+
+Build `HK_TsingYi` before running the coverage audit or timetable generator.
+Follow the Tsing Yi build guide to create its roads and bus-stop metadata.
+[Tsing Yi setup](../TSING_YI.md)
+
+Build a local snapshot and audit it against the Tsing Yi road graph with the
+following commands.
 
 ```powershell
 python .\src\scripts\Fetch-KmbOpenData.py
@@ -41,13 +47,13 @@ python .\src\scripts\Audit-KmbMapCoverage.py
 python .\src\scripts\Generate-KmbTsingYiTimetable.py
 ```
 
-The fetch records all current KMB route directions, stop sequences and locations,
-plus official day-type timetable windows, headways and exact departure times.
-The audit then checks which stop sequences match and connect on the Tsing Yi
-road graph. The timetable builder currently creates 248M, 249M and 49M with
-all official stops matched locally and 826 departures across weekday, Saturday and
-Sunday/holiday schedules. These are divided into 38 generated vehicle duties
-across nine route/day groups. The largest simultaneous day group needs 13 buses.
+The fetch records KMB route directions, stop sequences and locations, plus
+published timetable windows, headways and exact departures. The audit checks
+stop matches and directed road connections on the generated Tsing Yi map.
+The timetable builder targets 248M, 249M and 49M with weekday, Saturday and
+Sunday/holiday schedules. Generated departure counts, vehicle duties and fleet
+requirements depend on the downloaded snapshot and matching map data. Inspect
+`maps/HK_TsingYi/KMB_TsingYi_manifest.json` after generation for the result.
 
 KMB gives frequency ranges for some periods rather than a departure for every
 bus. The generated timetable places representative departures at the midpoint
@@ -57,28 +63,25 @@ distance and stop dwell. Duties include an assumed five-minute layover, generate
 fleet numbers and `SIM-` registrations. Operator driver rosters and vehicle
 allocations require further source data. Stop-platform matching uses a 65 m
 threshold and street paths use shortest-road routing. Actual routing, passenger
-operation, driving and performance still need your OMSI test.
+operation, driving and performance require an in-game test.
 
 Generated route data and map files stay local. Copy
 `maps\HK_TsingYi\KMB_TsingYi.hof` beside your installed bus to use its
 route display. Trips on additional routes need complete stop matching and road
 connections within the map selected for timetable generation.
 
-## Installed Hong Kong bus models
+## Configure your bus models
 
-The current local Tsing Yi installation uses existing Enviro500 MMC E6M and
-ATENU, Volvo B8L V6B, and Enviro200 AAU packages in the generated `KMB Tsing Yi`
-depot. These four selected variants passed direct model, sound, script, path and
-passenger-cabin resource checks. Their package model configurations and referenced
-meshes are present. Vehicle controls, sounds, passenger loading and destination
-equipment await an in-game check. The mixed fleet is a development allocation.
-
-Supply installed vehicle paths when rebuilding this depot. For example, an E6M
-and ATENU build uses the following command.
+The timetable generator accepts OMSI-root-relative `.bus` paths from your
+installed vehicle packages. Set `$omsiRoot` to your game directory and replace
+the example vehicle paths with the variants available in that installation.
+The example below selects an Enviro500 MMC E6M and ATENU for the generated
+`KMB Tsing Yi` depot.
 
 ```powershell
+$omsiRoot = 'C:\Path\To\OMSI 2'
 python .\src\scripts\Generate-KmbTsingYiTimetable.py `
-  --vehicles-root 'A:\SteamLibrary\steamapps\common\OMSI 2' `
+  --vehicles-root $omsiRoot `
   --vehicle 'Vehicles\ADL_E500MMC_KMB_E6M\E6M_Yellow_White.bus' `
   --vehicle 'Vehicles\ADL_E500MMC_KMB_ATENU\ATENU.bus'
 ```
@@ -90,26 +93,24 @@ file replacement restores the previous files. Copy the generated small timetable
 files, `ailists.cfg` and HOF into the existing `HK_TsingYi` installation after a
 successful rebuild. The map's original `248M_TEST` line also remains available.
 
-For the installed build, load `HK_TsingYi`, select `KMB_TsingYi` in the bus's
+After installation, load `HK_TsingYi`, select `KMB_TsingYi` in the bus's
 depot/HOF selector and choose a duty under `KMB_TsingYi` in the timetable menu.
 Duty names begin with `248M`, `249M` or `49M`.
 
-The installed library also contains player packages for Enviro500 ATE/ATEE,
-Long Win and NWST variants, Volvo Wright, Dennis Dragon, Volvo Olympian,
-Neoplan Centroliner, Scania K230UB ASB/ASC and YoungMan JNP6120GR. Those families
-need variant-specific integration and verification. The available Coaster
-packages contain model assets, while their checked package roots have no player
-`.bus` configurations. Electric and further coach families require additional
-player-model work. Full Hong Kong vehicle and route coverage is still in progress.
-
-The shared installed-package scanner can produce a local fleet inventory.
+Vehicle controls, sounds, passenger loading and destination equipment require
+variant-specific in-game checks. The generated mixed fleet is a development
+allocation. To inspect the `.bus` configurations and model references in your
+own vehicle library, run the package scanner against its `Vehicles` folder.
 
 ```powershell
-python .\src\e6m_ets2\inventory_buses.py --output work\kmb-open-data\bus-inventory.json
+python .\src\e6m_ets2\inventory_buses.py `
+  --vehicles (Join-Path $omsiRoot 'Vehicles') `
+  --output work\kmb-open-data\bus-inventory.json
 ```
 
-Source model packages, the downloaded KMB snapshot and generated map data stay
-local. GitHub receives the small source and documentation changes.
+Obtain compatible bus packages separately and follow their authors'
+installation instructions. Downloaded route snapshots, generated map data and
+vehicle inventory reports are written to the selected local output folders.
 
 `cancelled_routes.csv` lists 909 cancelled Hong Kong bus routes (Citybus,
 NWFB, CMB, KMB, Long Win, NLB, KCR/MTR buses, cross-harbour, joint and
@@ -144,31 +145,41 @@ KMB timetable generator described above. Map setup is covered in the Tsing Yi gu
 
 ## CBM 存檔地圖參考
 
-`Extract-CbmMapReference.py` 可讀取 City Bus Manager 的 MessagePack/LZ4
-存檔，匯出營辦商車組、同號獨立路線、各停站模式、經緯度走線、站序及原始
-時間表。大型乘客及歷史欄位會逐塊略過。安裝依賴並指定存檔位置後執行。
+`Extract-CbmMapReference.py` 可從 City Bus Manager 的 MessagePack/LZ4
+存檔擷取路線製作參考，包括營辦商車組、同號獨立路線、停站模式、WGS84
+經緯度走線、站序及原始時間表。
+
+使用 Python 3.11 或更新版本。準備自己的 CBM `.savegame` 檔案，在專案根目錄
+安裝依賴後執行。將範例路徑改成存檔的實際位置。
 
 ```powershell
 python -m pip install -r src/scripts/requirements-cbm-reference.txt
-python src/scripts/Extract-CbmMapReference.py 'PATH/香港全港巴士_條件特別線.savegame' `
-  --metafile 'PATH/香港全港巴士_條件特別線.metafile' `
-  --map-stops work/hk-full/maps/HK_Full/bus_stops.json
+python src/scripts/Extract-CbmMapReference.py 'C:\Path\To\YourSave.savegame' `
+  --output work/cbm-map-reference
 ```
 
-2026-12-09 提供的存檔包含 1,104 筆路線、2,347 個獨立停站及走線模式、
-4,546 份時間表、4,763 個站點和 22 個車廠。39 份時間表缺少服務日及自訂
-發車時間，包括部分活動及條件特別線，其原有空白設定會保存在匯出資料。
-條件啟用規則仍需額外核對。
+可選參數按用途加入。
 
-輸出位於本機 `work/cbm-map-reference`，包含 `network.json`、
-`route-shapes.geojson`、`stops.geojson` 和帶來源 SHA-256 的 `report.json`。
-提供 `--map-stops` 時亦會產生 `map-stop-coverage.json` 及
-`unmatched-stops.geojson`。現有 HK_Full 的 10,803 個地圖站點中，可在
-65 米內找到對應位置的 CBM 站點有 4,674 個，餘下 89 個需要檢查位置或補建。
-共有 1,948 個走線模式的全部存檔站點達到此距離門檻。此核對只量度位置，
-行車方向、路邊、車道連接、隧道及路口仍需逐段驗證。
+- `--metafile 'C:\Path\To\YourSave.metafile'` 讀取配套存檔中繼資料。
+- `--map-stops maps/HK_TsingYi/bus_stops.json` 比對已生成地圖的站點位置。
+- `--match-metres 65` 設定站點配對距離，預設為 65 米。
 
-CBM 內的行車時間、出車分配及車廠可以包含模擬設定。匯出檔保留原始 .NET
-時間數值及跨午夜的出發秒數，並標記來源，營辦商實際班次仍需官方資料核對。
-OMSI 的時間表、路口路徑及遊戲行駛測試需要後續整合。原始存檔及大型匯出
-資料保存在本機，GitHub 收錄小型擷取程式、依賴清單及使用說明。
+輸出目錄預設為 `work/cbm-map-reference`。每次匯出會產生下列檔案。
+
+| 檔案 | 內容 |
+| --- | --- |
+| `network.json` | 路線、停站模式、站序、時間表及車廠 |
+| `route-shapes.geojson` | WGS84 路線走線，可在 GIS 工具開啟 |
+| `stops.geojson` | 存檔站點及途經點座標 |
+| `report.json` | 資料筆數、來源 SHA-256、結構核對及待確認項目 |
+| `map-stop-coverage.json` | 指定 `--map-stops` 後產生的站點位置配對結果 |
+| `unmatched-stops.geojson` | 指定 `--map-stops` 後產生的待核對站點位置 |
+
+站點配對量度鄰近位置。行車方向、道路兩側、車道連接、隧道及路口需要逐段
+驗證。匯出檔保留原始 .NET 時間數值及跨午夜出發秒數。缺少服務日或發車時間
+的活動線會保留空白設定，實際啟用條件需要額外核對。
+
+CBM 行車時間、出車分配及車廠設定可以包含模擬值，營辦商實際班次需要官方
+資料核對。匯出結果可用於 OMSI 路線製作，後續仍需建立 OMSI 時間表、
+道路路徑及完成遊戲行駛測試。筆數和覆蓋率會隨存檔及目標地圖而改變，
+請以該次輸出的 `report.json` 為準。

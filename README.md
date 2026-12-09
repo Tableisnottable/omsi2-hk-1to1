@@ -2,15 +2,20 @@
 
 Hong Kong map-generation tools, route catalogues, HOF data and browser previews for OMSI 2 / OpenOMSI.
 
-The bus work covers real Hong Kong vehicle models, routes, stop sequences and
-published service periods. The latest local Tsing Yi timetable adds KMB 248M,
-249M and 49M, with 826 departures across three day classes and a development
-fleet using the installed E6M, ATENU, Volvo B8L V6B and Enviro200 AAU packages.
-Running times, individual departures within frequency periods and vehicle
-duties use documented assumptions. Driving and vehicle operation await an
-in-game check. Full Hong Kong fleet and route coverage is in progress.
+Use the tools to build development maps, fetch Hong Kong bus route data and
+generate timetables from published service periods. The Tsing Yi timetable
+generator supports KMB 248M, 249M and 49M. Select compatible buses from your
+own OMSI installation when generating a fleet. Running times, departures
+within frequency periods and vehicle duties use documented assumptions.
+Driving and passenger operation require simulator testing. Full Hong Kong
+fleet and route coverage is in progress.
 [Bus data, fleet coverage and timetable build](routes/README.md)
 
+For route authoring from a City Bus Manager save, the CBM extractor exports
+stop sequences, WGS84 route geometry and saved timetable values. Its optional
+platform audit compares those stops with a generated OMSI map. Install the
+extractor dependencies and supply your own save files using the documented
+commands. [CBM extraction guide](routes/README.md#cbm-存檔地圖參考)
 
 **Current status / 目前進度** · 29 November 2026
 
