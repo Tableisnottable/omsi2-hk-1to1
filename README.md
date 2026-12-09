@@ -17,7 +17,19 @@ platform audit compares those stops with a generated OMSI map. Install the
 extractor dependencies and supply your own save files using the documented
 commands. [CBM extraction guide](routes/README.md#cbm-存檔地圖參考)
 
-**Current status / 目前進度** · 29 November 2026
+## All-in-one Hong Kong map / 全港整合地圖
+
+**Hong Kong 1:1 - development** (`HK_Full`) covers Hong Kong Island,
+Kowloon, the New Territories and Lantau on one map. The reference build
+contains 17,035 tiles, 408,346 native road segments, 10,803 bus stops and
+21 starting points. It includes generated lane dividers, textured stop
+signs and shared building facades. Road detail, tunnel connections and
+bus timetables are in development.
+
+Follow the [full-map build and installation guide](FULL_HK.md) to generate
+`OMSI2-Hong-Kong-All-in-One.zip`, extract it into OMSI 2 and select
+**Free Drive**. The guide lists the required stock content and how to check
+the map in the simulator.
 
 **Tsing Yi / 青衣** (`HK_TsingYi`) is the first area built from real-world terrain and OpenStreetMap data. The latest rebuild corrects the imported road elevations and includes the provisional `248M_TEST` timetable. The offline validator passed. OMSI loading, driving, passenger operation and frame rate still need in-game checks.
 
@@ -25,6 +37,7 @@ commands. [CBM extraction guide](routes/README.md#cbm-存檔地圖參考)
 
 | Build / 版本 | Purpose / 用途 | Guide / 文件 |
 | --- | --- | --- |
+| `HK_Full` | One Hong Kong-wide development map using the OSM administrative boundary, two terrain tiles and the native OMSI road builder | [Full Hong Kong build and test guide](FULL_HK.md) |
 | `HK_TsingYi` | Tsing Yi development build with corrected road elevations, road-contact repair and provisional 248M test service | [Tsing Yi build, installation and test guide](TSING_YI.md) |
 | `HK_Region_Kwai_Tsing` | Eastern Tsing Yi and part of Kwai Chung, generated from selected bounds | Selected-area commands below |
 | `HK_BigMap` | Experimental map built from partial district extracts, with gaps between areas | [BigMap implementation notes](BIGMAP.md) |
@@ -79,10 +92,9 @@ buildings, 616 bus stops and one entrypoint**. Its offline validator passed,
 with zero measured terrain seam difference and a maximum road grade of about
 8.5%. Runtime loading, driving and performance still need in-game checks.
 
-The regional importer currently supports selections within the cached N22E114
-DEM tile, from 114°E to 115°E and 22°N to 23°N. Each region has a separate
-coordinate origin. Joining regional builds into one territory-wide map still
-requires a shared coordinate grid and authored road connections.
+The selected-region importer supports rectangles within the cached N22E114
+DEM tile, from 114°E to 115°E and 22°N to 23°N. Use `--full-hk` for a single
+territory-wide coordinate grid with western and eastern terrain coverage.
 
 Copy the generated `maps`, `Splines` and `Sceneryobjects` folders into the
 OMSI 2 installation to install a regional development build. The map menu name

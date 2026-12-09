@@ -78,7 +78,7 @@ def subtract(poly, cutter):
 def inventory(root, helper, asset='HK_TsingYi'):
     folder = root/'maps'/asset
     cfg = helper.read(folder/'global.cfg')
-    tiles = []; roads = []; nodes = defaultdict(list)
+    tiles = []; roads = []; nodes = defaultdict(list); profiles = {}
     for tx, ty, name in re.findall(r'\[map\]\s*\n(-?\d+)\s*\n(-?\d+)\s*\n([^\r\n]+)', cfg):
         tx, ty = int(tx), int(ty)
         path = folder/name; data = helper.read(path).splitlines()
@@ -93,9 +93,11 @@ def inventory(root, helper, asset='HK_TsingYi'):
             angle = math.radians(float(r[8])); length = float(r[9]); grade = float(r[11])/100
             dx, dy = math.sin(angle), math.cos(angle)
             b = (a[0]+dx*length, a[1]+dy*length, a[2]+grade*length)
-            sli = helper.read(root/r[1].replace('\\', '/'))
-            hp = re.search(r'\[heightprofile\]\s*\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)', sli)
-            left, right, z0, z1 = map(float, hp.groups())
+            if r[1] not in profiles:
+                sli = helper.read(root/r[1].replace('\\', '/'))
+                hp = re.search(r'\[heightprofile\]\s*\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)', sli)
+                profiles[r[1]] = tuple(map(float, hp.groups()))
+            left, right, z0, z1 = profiles[r[1]]
             if abs(z0-z1) > 1e-7 or left >= right:
                 raise ValueError('Unexpected road cross-section')
             road = dict(id=int(r[2]), a=a, b=b, dx=dx, dy=dy, length=length,
@@ -210,16 +212,22 @@ def repair(root, audit_only=False, *, asset='HK_TsingYi'):
         if len(raw) != 14888 or struct.unpack_from('<I', raw)[0] != 60:
             raise ValueError(f'Unexpected terrain format: {terrain}')
         heights = list(struct.unpack('<3721f', raw[4:]))
+        changed_before = changed_vertices
         for j in range(61):
             for i in range(61):
                 cap = caps.get((tx*60+i,ty*60+j))
                 index = j*61+i
                 if cap is not None and heights[index] > cap+1e-5:
-                    changed_vertices += 1
-                    heights[index] = cap
+                    # The terrain stores float32. A cap that rounds upward
+                    # must not be reported as a new edit on every audit.
+                    stored_cap = struct.unpack('<f', struct.pack('<f', cap))[0]
+                    if heights[index] > stored_cap:
+                        changed_vertices += 1
+                        heights[index] = stored_cap
                 if cap is not None and struct.unpack('<f',struct.pack('<f',heights[index]))[0] > cap+.001:
                     failures += 1
-        pending[terrain] = struct.pack('<I3721f',60,*heights)
+        if changed_vertices != changed_before:
+            pending[terrain] = struct.pack('<I3721f',60,*heights)
         if (tx,ty) in grouped:
             key = f'{tx}_{ty}'
             oid = existing.get(key)

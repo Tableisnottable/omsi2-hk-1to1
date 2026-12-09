@@ -161,8 +161,8 @@ if __name__=='__main__':
     parser.add_argument('--asset',default='HK_TsingYi',help='Map folder name under maps/')
     parser.add_argument('--report',type=Path)
     args=parser.parse_args()
-    if not re.fullmatch(r'HK_TsingYi|HK_Region_[A-Za-z0-9][A-Za-z0-9_]{0,39}', args.asset):
-        parser.error('Expected HK_TsingYi or a generated HK_Region_* map name')
+    if not re.fullmatch(r'HK_TsingYi|HK_Full|HK_Region_[A-Za-z0-9][A-Za-z0-9_]{0,39}', args.asset):
+        parser.error('Expected HK_TsingYi, HK_Full, or a generated HK_Region_* map name')
     result=validate(args.root,asset=args.asset)
     if args.report:
         args.report.parent.mkdir(parents=True,exist_ok=True)

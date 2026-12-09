@@ -1,5 +1,18 @@
 # Data and texture attribution
 
+## Hong Kong-wide development build
+
+`HK_Full` uses the Geofabrik Hong Kong extract and OpenStreetMap boundary
+relation 913110. Elevation uses AWS Terrain Tiles / Tilezen Skadi tiles
+N22E113 and N22E114. See the provider's
+[elevation attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+and the [OpenStreetMap copyright and licence](https://www.openstreetmap.org/copyright).
+
+When the optional asphalt set is used, the source is Dimitrios Savva's
+[Asphalt Track](https://polyhaven.com/a/asphalt_track), published under CC0.
+The map applies project-generated lane paint to derivatives of the material.
+Facade textures and the generic bus-stop sign are authored by the project.
+
 ## Tsing Yi development build
 
 `Build-TsingYi.py` uses the Geofabrik Hong Kong OpenStreetMap extract

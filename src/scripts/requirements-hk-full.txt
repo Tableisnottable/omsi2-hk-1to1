@@ -1,0 +1,4 @@
+-r requirements-tsingyi.txt
+numpy==2.3.5
+shapely==2.1.2
+Pillow==13.0.0

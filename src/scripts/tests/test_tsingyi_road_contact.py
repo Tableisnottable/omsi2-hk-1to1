@@ -6,6 +6,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('road_repair', Path(__file__).parents[1]/'Repair-TsingYi-Roads.py')
 repair = importlib.util.module_from_spec(SPEC)
@@ -97,6 +98,20 @@ class RoadContactTests(unittest.TestCase):
             self.assertEqual([r['id'] for r in repair.inventory(root,helper)[2]],[1,2])
             for key in first['surface_object_ids']:
                 self.assertIn('[surface]',helper.read(root/f'Sceneryobjects/HK_TsingYi/road_join_{key}.sco'))
+
+    def test_float32_cap_rounding_does_not_trigger_a_second_edit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); self.fixture(root)
+            terrain=root/'maps/HK_TsingYi/tile_0_0.map.terrain'
+            raw=bytearray(terrain.read_bytes())
+            struct.pack_into('<f',raw,4,513.)
+            terrain.write_bytes(raw)
+            cap=512.-.000012
+            with patch.object(repair,'terrain_caps',return_value=({(0,0):cap},{(0,0)})):
+                self.assertEqual(repair.repair(root)['terrain_vertices_lowered'],1)
+                audit=repair.repair(root,audit_only=True)
+                self.assertEqual(audit['terrain_vertices_lowered'],0)
+                self.assertEqual(audit['terrain_cap_failures'],0)
 
 
 if __name__=='__main__':
