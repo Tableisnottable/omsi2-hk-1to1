@@ -141,3 +141,34 @@ inferred regions are catalogue aids. Operator-specific exceptions need manual
 review. The focused island build includes the provisional `248M_TEST` and the
 KMB timetable generator described above. Map setup is covered in the Tsing Yi guide.
 [TSING_YI.md](../TSING_YI.md)
+
+## CBM 存檔地圖參考
+
+`Extract-CbmMapReference.py` 可讀取 City Bus Manager 的 MessagePack/LZ4
+存檔，匯出營辦商車組、同號獨立路線、各停站模式、經緯度走線、站序及原始
+時間表。大型乘客及歷史欄位會逐塊略過。安裝依賴並指定存檔位置後執行。
+
+```powershell
+python -m pip install -r src/scripts/requirements-cbm-reference.txt
+python src/scripts/Extract-CbmMapReference.py 'PATH/香港全港巴士_條件特別線.savegame' `
+  --metafile 'PATH/香港全港巴士_條件特別線.metafile' `
+  --map-stops work/hk-full/maps/HK_Full/bus_stops.json
+```
+
+2026-12-09 提供的存檔包含 1,104 筆路線、2,347 個獨立停站及走線模式、
+4,546 份時間表、4,763 個站點和 22 個車廠。39 份時間表缺少服務日及自訂
+發車時間，包括部分活動及條件特別線，其原有空白設定會保存在匯出資料。
+條件啟用規則仍需額外核對。
+
+輸出位於本機 `work/cbm-map-reference`，包含 `network.json`、
+`route-shapes.geojson`、`stops.geojson` 和帶來源 SHA-256 的 `report.json`。
+提供 `--map-stops` 時亦會產生 `map-stop-coverage.json` 及
+`unmatched-stops.geojson`。現有 HK_Full 的 10,803 個地圖站點中，可在
+65 米內找到對應位置的 CBM 站點有 4,674 個，餘下 89 個需要檢查位置或補建。
+共有 1,948 個走線模式的全部存檔站點達到此距離門檻。此核對只量度位置，
+行車方向、路邊、車道連接、隧道及路口仍需逐段驗證。
+
+CBM 內的行車時間、出車分配及車廠可以包含模擬設定。匯出檔保留原始 .NET
+時間數值及跨午夜的出發秒數，並標記來源，營辦商實際班次仍需官方資料核對。
+OMSI 的時間表、路口路徑及遊戲行駛測試需要後續整合。原始存檔及大型匯出
+資料保存在本機，GitHub 收錄小型擷取程式、依賴清單及使用說明。
