@@ -35,6 +35,7 @@ $python = '.\work\venv\Scripts\python.exe'
 & $python src/scripts/Build-TsingYi.py --full-hk
 curl.exe -fLsS https://static.data.gov.hk/td/pt-headway-en/gtfs.zip -o work/td-headway-en.zip
 & $python src/scripts/Generate-HKFull-Timetable.py --root work/hk-full --gtfs work/td-headway-en.zip
+& $python src/scripts/Repair-HKFull-TsingYi.py --root work/hk-full
 & $python src/scripts/Validate-TsingYi.py --asset HK_Full --root work/hk-full --report work/hk-full/maps/HK_Full/offline_validation.json
 & $python src/scripts/Package-HongKong.py
 ```
@@ -96,10 +97,24 @@ Reinstall all three map folders together when upgrading an older build.
 The water plane, buildings, stops and entry markers use absolute heights.
 Older builds could lift water over roads by adding the tile's terrain height.
 Single-lane two-way roads share a centreline. AI passing still needs testing.
-The reference build omits 1,715 tunnel and building-passage ways, including
-both Cheung Tsing Tunnel bores. X42C from Tsing Yi towards Kowloon fails
-route generation between Ching Tao House and Beacon Heights. A successful
+The Tsing Yi repair leaves 1,711 tunnel and building-passage ways omitted.
+X42C from Tsing Yi towards Kowloon still lacks a scheduled outbound pattern.
+The original route search failed
+between Ching Tao House and Beacon Heights. A successful
 file check does not establish that every turn is clear for a double-decker.
+
+## Tsing Yi road repair
+
+Run the repair once on a separate staging copy after generating the timetable.
+It requires the original 408,346-spline snapshot and matching OSM extract.
+Skip this step for other snapshots until the approach IDs have been checked.
+The four Cheung Tsing and Nam Wan bores follow OSM alignments with estimated
+grades, terrain cuts and visual tunnel linings. The side walls have no collision.
+The pass raises the Tsing Tsuen Road decks at Tam Kon Shan, opens the space
+under the station and portal buildings, and positions the seven 248M poles
+at the left kerb. Building supports and hillside cover remain unfinished.
+The scheduled paths are unchanged. Check the sharp turns at Cheung Wang
+with a full-length bus. Start a fresh session to avoid resuming off the road.
 
 ## In-game check
 

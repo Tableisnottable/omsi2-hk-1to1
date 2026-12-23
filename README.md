@@ -21,14 +21,14 @@ commands. [CBM extraction guide](routes/README.md#cbm-存檔地圖參考)
 
 **HK Full - Hong Kong 1:1 (TD Timetable)** (`HK_Full`) covers Hong Kong Island,
 Kowloon, the New Territories and Lantau on one map. The reference build
-contains 17,035 tiles, 408,346 native road segments, 10,803 bus stops and
+contains 17,035 tiles, 408,425 native road segments after the Tsing Yi repair, 10,803 bus stops and
 22 starting points including Tsing Yi Station. The scheduled reference build
 has 239 operator and line entries with 357 connected stop sequences.
 TD GTFS provides service calendars and headways. Individual departures
 inside frequency windows and vehicle duties are simulated. Coverage is partial.
 For the road visibility fix, install the updated scenery alongside the map.
 See [known road gaps and optional local Hong Kong AI](FULL_HK.md#optional-local-hong-kong-ai)
-before choosing a route. This development map still omits tunnel roads.
+before choosing a route. Cheung Tsing and Nam Wan have estimated tunnel roads. Other tunnels remain incomplete.
 
 Follow the [full-map build and installation guide](FULL_HK.md) to generate
 `OMSI2-Hong-Kong-All-in-One.zip`, extract it into OMSI 2 and select
