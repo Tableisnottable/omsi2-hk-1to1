@@ -18,6 +18,13 @@ def read(path):
     return raw.decode('utf-16' if raw[:2] in (b'\xff\xfe',b'\xfe\xff') else 'ascii').replace('\r\n','\n')
 
 
+def check_world_height(name, content):
+    # These objects already store the world elevation in the placement or mesh.
+    if (name in ('bus_stop.sco','spawn.sco','water.sco') or name.startswith(('water_', 'buildings_', 'road_join_'))):
+        if '[absheight]' not in content.splitlines():
+            return f'{name} would add the tile terrain height twice'
+
+
 def validate(root, *, asset='HK_TsingYi'):
     root=Path(root); folder=root/'maps'/asset
     errors=[]; cfg=read(folder/'global.cfg'); lines=cfg.splitlines()
@@ -111,6 +118,8 @@ def validate(root, *, asset='HK_TsingYi'):
         if not path.exists(): errors.append(f'Missing asset {ref}'); continue
         if path.suffix=='.sco':
             sco=read(path)
+            problem=check_world_height(path.name,sco)
+            if problem: errors.append(problem)
             for mesh_ref in re.findall(r'\[(?:mesh|collision_mesh)\]\n([^\n]+)',sco):
                 mesh_path=path.parent/Path(mesh_ref.replace('\\','/'))
                 if not mesh_path.exists(): errors.append(f'Missing mesh {mesh_path}'); continue

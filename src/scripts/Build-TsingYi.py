@@ -563,7 +563,7 @@ def main():
         tile['buildings'][texture].append((vertices,triangles))
         building_count+=1
     for key,tile in list(tiles.items()):
-        sco=['[friendlyname]',f'{label} buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong',label]
+        sco=['[friendlyname]',f'{label} buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong',label,'[absheight]']
         for i,(texture,parts) in enumerate(sorted(tile['buildings'].items())):
             vertices=[]; triangles=[]
             for verts,tris in parts:
@@ -585,7 +585,7 @@ def main():
     tris += [(a+offset,b+offset,c+offset) for a,b,c in sign_t]
     mesh(models/'bus_stop.x',verts,[(a,c,b) for a,b,c in tris])
     text(objects/'bus_stop.sco',['[friendlyname]',f'{label} Bus Stop','[groups]',2,'Hong Kong',label,
-                               '[busstop]','[mesh]','model\\bus_stop.x'])
+                            '[absheight]','[busstop]','[mesh]','model\\bus_stop.x'])
     stop_records=[]; stop_ids={}
     for sid,stop in sorted(source.stops.items()):
         x,y=project(stop['lat'],stop['lon'])
@@ -602,7 +602,7 @@ def main():
     # Full vehicle-width clearance remains an editor/in-game check.
     mesh(models/'spawn.x',[(0,0,0),(.01,0,0),(0,.01,0)],[(0,2,1)])
     text(objects/'spawn.sco',['[friendlyname]',f'{label} Entry Point','[groups]',2,'Hong Kong',label,
-                            '[entrypoint]','[onlyeditor]','[mesh]','model\\spawn.x'])
+                            '[absheight]','[entrypoint]','[onlyeditor]','[mesh]','model\\spawn.x'])
     entries=[]
     landmarks=[('Tsing Yi Station',22.3586,114.1074),('Cheung On',22.3616,114.1035),
                ('Cheung Hong',22.3501,114.0996),('Tsing Yi Estate',22.3477,114.1053),
@@ -642,7 +642,7 @@ def main():
         p.write_text(data,encoding='ascii')
         sco=f'{stem}.sco'
         text(objects/sco,['[friendlyname]',f'{label} Water','[groups]',2,'Hong Kong',label,
-                          '[nocollision]','[mesh]',f'model\\{filename}'])
+                          '[absheight]','[nocollision]','[mesh]',f'model\\{filename}'])
         return sco
     shared_water=write_water('water') if full else None
     for key,tile in list(tiles.items()):

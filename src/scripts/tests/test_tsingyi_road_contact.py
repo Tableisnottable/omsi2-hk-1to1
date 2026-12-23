@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import math
+import runpy
 import struct
 import tempfile
 import unittest
@@ -14,6 +15,13 @@ SPEC.loader.exec_module(repair)
 
 
 class RoadContactTests(unittest.TestCase):
+    def test_absolute_elevation_required_for_sea_and_roadside_objects(self):
+        check = runpy.run_path(str(Path(__file__).parents[1]/'Validate-TsingYi.py'))['check_world_height']
+        for name in ['water.sco','water_1_2.sco','road_join_3_7.sco','spawn.sco',
+                     'bus_stop.sco','buildings_22_55.sco']:
+            self.assertTrue(check(name, '[mesh]\nmodel.x\n'))
+            self.assertIsNone(check(name, '[absheight]\r\n[mesh]\r\nmodel.x\r\n'))
+
     def test_elevation_envelope_midpoint_does_not_invert_lower_bound(self):
         # A level road is unchanged by either shortest-path envelope.
         # Restore the sign of the negative-seed result before averaging.
