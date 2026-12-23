@@ -2,6 +2,11 @@
 
 ## Hong Kong-wide development build
 
+Scheduled builds use the Hong Kong Transport Department's
+[public transport GTFS feed](https://static.data.gov.hk/td/pt-headway-en/gtfs.zip)
+via DATA.GOV.HK. Network paths, interpolated times, frequency-based
+departures and simulated duties are project calculations.
+
 `HK_Full` uses the Geofabrik Hong Kong extract and OpenStreetMap boundary
 relation 913110. Elevation uses AWS Terrain Tiles / Tilezen Skadi tiles
 N22E113 and N22E114. See the provider's

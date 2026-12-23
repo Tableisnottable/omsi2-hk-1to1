@@ -29,8 +29,8 @@ def project(stop):
             (stop['lat'] - 22.315) * 110574 + 300)
 
 
-def network(root):
-    folder = root / 'maps/HK_TsingYi'
+def network(root, asset='HK_TsingYi'):
+    folder = root / 'maps' / asset
     cfg = read(folder / 'global.cfg')
     tiles = re.findall(r'\[map\]\s*\n(-?\d+)\s*\n(-?\d+)\s*\n([^\r\n]+)', cfg)
     lanes, adjacency, profiles = [], defaultdict(list), {}
@@ -65,9 +65,11 @@ def network(root):
     return lanes, adjacency
 
 
-def candidates(stop, lanes):
-    x, y = project(stop); result = []
-    for i, lane in enumerate(lanes):
+def candidates(stop, lanes, *, point=None, indices=None, limit=8):
+    x, y = point if point is not None else project(stop)
+    result = []
+    for i in range(len(lanes)) if indices is None else indices:
+        lane = lanes[i]
         a, b = lane['a'], lane['b']; length = lane['length']
         dx, dy = (b[0]-a[0])/length, (b[1]-a[1])/length
         along = max(0., min(length, (x-a[0])*dx + (y-a[1])*dy))
@@ -79,7 +81,7 @@ def candidates(stop, lanes):
             # Prefer the platform on the left of the traffic lane.
             score = distance + (30 if lateral-offset > 1 else 0)
             result.append((score, i, along, lateral-offset))
-    return sorted(result)[:8]
+    return sorted(result)[:limit]
 
 
 def shortest(start, end, lanes, adjacency):

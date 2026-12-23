@@ -10,8 +10,9 @@ fallback. Distant open sea is omitted.
 
 The generated package has road-based spawn points in Hong Kong Island,
 Kowloon, the New Territories and Lantau. OSM bus route references are
-available for route authoring. Timetables, junction AI paths, signals and
-tunnel interiors still need authoring. Bridge heights are estimates. The
+available for route authoring. The optional TD timetable adds connected
+services. Junction AI paths, signals and tunnel interiors still need
+authoring. Bridge heights are estimates. The
 coordinate grid uses a local metre approximation, and the 5 m terrain
 lattice is interpolated from coarser Skadi samples.
 
@@ -32,6 +33,9 @@ $python = '.\work\venv\Scripts\python.exe'
 & $python -m pip install -r src/scripts/requirements-hk-full.txt
 & $python src/scripts/Fetch-TsingYi.py --full-hk
 & $python src/scripts/Build-TsingYi.py --full-hk
+curl.exe -fLsS https://static.data.gov.hk/td/pt-headway-en/gtfs.zip -o work/td-headway-en.zip
+& $python src/scripts/Generate-HKFull-Timetable.py --root work/hk-full --gtfs work/td-headway-en.zip
+& $python src/scripts/Validate-TsingYi.py --asset HK_Full --root work/hk-full --report work/hk-full/maps/HK_Full/offline_validation.json
 & $python src/scripts/Package-HongKong.py
 ```
 
@@ -48,13 +52,41 @@ BMP and use the PNG companion maps with the Enhanced renderer in openOMSI
 the simulator. [Material source](https://polyhaven.com/a/asphalt_track) ·
 [openOMSI 0.3.52 PBR reference](https://github.com/openOMSI-org/openOMSI/blob/41d69ab/docs/PBR.md)
 
+## Scheduled services / 時間表及字軌
+
+Build in a clean staging folder. Back up any custom content before installing.
+The [Hong Kong Transport Department GTFS feed](https://static.data.gov.hk/td/pt-headway-en/gtfs.zip)
+provides stop order, service days, departure windows and journey times.
+The generator interpolates intermediate times by distance on the map's
+directed road network. The feed contains no route shapes. A path can differ
+from the real service even when all platforms match. The reference build
+uses no CBM timetable or save data.
+
+The reference snapshot has 239 operator and line combinations and 357
+connected patterns. The remaining 3,176 patterns are excluded from the menu.
+See `maps/HK_Full/td_services.json` for reasons, platform distances, trip
+names, IBIS and destination codes, source checksum and holiday dates.
+The generator uses weekly templates even for game years outside the feed.
+Only holidays supplied in the snapshot receive exceptions. Times after
+24:00 belong to the previous service day. Departures within frequency
+windows are estimates. Simulated vehicle duties allow at least five minutes
+between trips at the same platform. Unmatched trips can have their own duty.
+The stock MAN EN92 is the AI stand-in across operators, including minibuses.
+
 ## In-game check
 
 With the simulator closed, extract `release/OMSI2-Hong-Kong-All-in-One.zip`
 into the OMSI 2 installation. The ZIP contains the full `maps/HK_Full`,
 `Splines/HK_Full` and `Sceneryobjects/HK_Full` folders and uses standard
 OMSI 2 content for dependencies such as the driver and ticket pack. Select
-**Hong Kong 1:1 - development**, **Free Drive**, and a starting point.
+**HK Full - Hong Kong 1:1 (TD Timetable)** and **Timetable**. In the
+reference build try **KMB 248M**, Saturday **12:55**, duty **002**, spawn
+**Tsing Yi Station - 248M**. Use depot **HK_Full_TD**. For other player
+buses copy `maps/HK_Full/HK_Full_TD.hof` into their vehicle folders or the
+openOMSI shared HOFs directory. Custom destination displays may require
+additional vehicle-specific formats. Duty numbers can change with each feed.
+Check boarding, turning clearance and destination changes in the simulator.
+For independent road checks select **Free Drive** and a starting point.
 Test Central, Tsing Yi and Tung Chung separately. Record the first load
 time, repeat the same load, and check road contact, visibility, and
 frame time once underway. Use the same bus, camera, and time of day when

@@ -21,6 +21,9 @@ def package(root, output):
 
     repo = Path(__file__).resolve().parents[2]
     entries = [(repo / name, name) for name in ("FULL_HK.md", "ATTRIBUTION.md")]
+    if manifest.get("td_timetable"):
+        hof = map_dir / "HK_Full_TD.hof"
+        entries.append((hof, "Vehicles/MAN_NL_NG/" + hof.name))
     for category in ("maps", "Sceneryobjects", "Splines"):
         folder = root / category / asset
         if not folder.is_dir():

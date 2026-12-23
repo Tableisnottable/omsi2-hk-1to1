@@ -19,17 +19,18 @@ commands. [CBM extraction guide](routes/README.md#cbm-存檔地圖參考)
 
 ## All-in-one Hong Kong map / 全港整合地圖
 
-**Hong Kong 1:1 - development** (`HK_Full`) covers Hong Kong Island,
+**HK Full - Hong Kong 1:1 (TD Timetable)** (`HK_Full`) covers Hong Kong Island,
 Kowloon, the New Territories and Lantau on one map. The reference build
 contains 17,035 tiles, 408,346 native road segments, 10,803 bus stops and
-21 starting points. It includes generated lane dividers, textured stop
-signs and shared building facades. Road detail, tunnel connections and
-bus timetables are in development.
+22 starting points including Tsing Yi Station. The scheduled reference build
+has 239 operator and line entries with 357 connected stop sequences.
+TD GTFS provides service calendars and headways. Individual departures
+inside frequency windows and vehicle duties are simulated. Coverage is partial.
 
 Follow the [full-map build and installation guide](FULL_HK.md) to generate
 `OMSI2-Hong-Kong-All-in-One.zip`, extract it into OMSI 2 and select
-**Free Drive**. The guide lists the required stock content and how to check
-the map in the simulator.
+**Timetable**. Try **KMB 248M** at **12:55** on a Saturday. The older
+`HK_BigMap` entry labelled “all districts” has a different road network.
 
 **Tsing Yi / 青衣** (`HK_TsingYi`) is the first area built from real-world terrain and OpenStreetMap data. The latest rebuild corrects the imported road elevations and includes the provisional `248M_TEST` timetable. The offline validator passed. OMSI loading, driving, passenger operation and frame rate still need in-game checks.
 
