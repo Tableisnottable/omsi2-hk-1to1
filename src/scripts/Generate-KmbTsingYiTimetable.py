@@ -151,9 +151,10 @@ def format_minutes(value: float) -> str:
     return f"{value:.3f}"
 
 
-def validate_vehicle_files(omsi_root: Path, relative: str) -> dict:
+def validate_vehicle_files(omsi_root: Path, relative: str, *, allow_ovh=False) -> dict:
     path = Path(relative.replace("\\", "/"))
-    if (path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".bus"
+    extensions = (".bus", ".ovh") if allow_ovh else (".bus",)
+    if (path.is_absolute() or ".." in path.parts or path.suffix.lower() not in extensions
             or not path.parts or path.parts[0].lower() != "vehicles"):
         raise ValueError(f"Invalid OMSI vehicle path: {relative}")
     bus = omsi_root / path

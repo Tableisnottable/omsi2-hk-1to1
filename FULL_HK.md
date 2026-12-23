@@ -71,7 +71,35 @@ Only holidays supplied in the snapshot receive exceptions. Times after
 24:00 belong to the previous service day. Departures within frequency
 windows are estimates. Simulated vehicle duties allow at least five minutes
 between trips at the same platform. Unmatched trips can have their own duty.
-The stock MAN EN92 is the AI stand-in across operators, including minibuses.
+The portable package uses the stock MAN EN92 for all scheduled traffic.
+
+### Optional local Hong Kong AI
+
+With the game closed, use a separate copy of the generated map for local AI.
+Set `$game` to the OMSI 2 installation containing your vehicle add-ons.
+
+```powershell
+& $python src/scripts/Configure-HKFull-AI.py --root work/hk-full --omsi-root $game
+```
+
+This rewrites the staged `ailists.cfg` and timetable depot groups. Copy those
+files together and put `HK_Full_TD.hof` in the selected vehicle folders.
+See `FLEETS` and `TRAFFIC` in the script for the required local models.
+Keep this variant local. The stock ZIP does not include third-party vehicles.
+Vehicle pools cover KMB, Citybus, LWB, NLB, MTR and green minibuses.
+K12, K14, K17 and K18 use the MTR pool even when the feed lists KMB.
+Traffic weights, registrations and vehicle assignments are simulated.
+
+### Road visibility and gaps
+
+Reinstall all three map folders together when upgrading an older build.
+The water plane, buildings, stops and entry markers use absolute heights.
+Older builds could lift water over roads by adding the tile's terrain height.
+Single-lane two-way roads share a centreline. AI passing still needs testing.
+The reference build omits 1,715 tunnel and building-passage ways, including
+both Cheung Tsing Tunnel bores. X42C from Tsing Yi towards Kowloon fails
+route generation between Ching Tao House and Beacon Heights. A successful
+file check does not establish that every turn is clear for a double-decker.
 
 ## In-game check
 

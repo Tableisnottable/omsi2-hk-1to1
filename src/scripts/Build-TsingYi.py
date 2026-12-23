@@ -261,6 +261,10 @@ def spline_file(path,width,lanes,forward,oneway):
         # Along a forward OSM way the left side is negative spline x.
         direction=0 if oneway or lane<forward else 1
         lines += ['[path]',0,f'{-half+(lane+.5)*lane_width:.4f}','0.08',f'{lane_width:.4f}',direction,'']
+    if lanes == 1 and not oneway:
+        # Keep path 0 stable for existing schedules. Both directions share the
+        # same narrow carriageway. Passing places still need manual authoring.
+        lines += ['[path]',0,'0.0000','0.08',f'{lane_width:.4f}',1,'']
     text(path,lines)
 
 

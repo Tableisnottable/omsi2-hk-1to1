@@ -26,6 +26,9 @@ contains 17,035 tiles, 408,346 native road segments, 10,803 bus stops and
 has 239 operator and line entries with 357 connected stop sequences.
 TD GTFS provides service calendars and headways. Individual departures
 inside frequency windows and vehicle duties are simulated. Coverage is partial.
+For the road visibility fix, install the updated scenery alongside the map.
+See [known road gaps and optional local Hong Kong AI](FULL_HK.md#optional-local-hong-kong-ai)
+before choosing a route. This development map still omits tunnel roads.
 
 Follow the [full-map build and installation guide](FULL_HK.md) to generate
 `OMSI2-Hong-Kong-All-in-One.zip`, extract it into OMSI 2 and select
