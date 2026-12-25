@@ -1,12 +1,18 @@
 # Local KMB bus conversions for ETS2
 
-Version 0.3.2 targets ETS2 1.62.3.3 and adds the two-axle Scania K230UB ASB
-alongside E6M, ATENU and Volvo B8L V6B. It uses the stock Scania and Volvo
-dealer folders, follows the stock bus browser filename convention, and adds
-explicit fuel tank accessories and lamp setups to the coach chassis. The ASB
-uses provisional drivetrain and capacity values and a placeholder for one
-missing display texture. Dealer preview, purchasing and driving await in-game
-testing. See the [Hong Kong fleet list](HK_FLEET.md) for the remaining types.
+Version 0.5.0 targets ETS2 1.62.3.3 and packages **26 distinct Hong Kong Coach Mode
+models** across Scania (13), Volvo (8) and MAN (5) dealers, covering all 15 installed
+drivable Hong Kong OMSI 2 bus packages (modern and retired double-deckers, 11.3 m /
+12.0 m / 12.8 m variants, LWB Airport series, NWFB/CTB variants, and single-deckers).
+The converter now detects wheel meshes from `Wheel_Rotation_` / `wh*` tags, supports
+combined dual-side rear wheel meshes, distinguishes mid- vs rear-axle drive layouts,
+snaps left/right axle locators symmetrically, skips `invisible*.o3d` / underground
+helper envelopes, splits pieces above 60,000 vertices for SCS PMG limits, and packs
+with `compresslevel=1`. Missing source textures (1–2 on a few buses) fall back to
+placeholders, and some engine/mass values are marked provisional. Dealer preview,
+purchasing and driving await in-game testing. See the [Hong Kong fleet list](HK_FLEET.md)
+for the complete 26-bus table and remaining unconvertible types (AI-only BYD,
+model-only Toyota Coaster, and uninstalled real-life families).
 
 ## Crash investigation
 

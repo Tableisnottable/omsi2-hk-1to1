@@ -35,7 +35,7 @@ def main():
             target=match[1]
             rel=target.lstrip('/') if target.startswith('/') else (p.parent/CACHE.relative_to(CACHE)/target).relative_to(CACHE).as_posix()
             assert (CACHE/rel).is_file() or (ROOT/'work/ets2_def'/rel).is_file() or (ROOT/'work/coach_dlc_extract'/rel).is_file(), f'Missing include: {target} in {p}'
-    with zipfile.ZipFile(OUT/MODNAME,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+    with zipfile.ZipFile(OUT/MODNAME,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=1) as z:
         for p in files:
             z.write(p,p.relative_to(CACHE).as_posix())
     with zipfile.ZipFile(OUT/MODNAME) as z:
