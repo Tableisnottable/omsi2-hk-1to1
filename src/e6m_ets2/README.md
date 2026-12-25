@@ -80,8 +80,10 @@ python .\src\e6m_ets2\build_bus_geometry.py 'A:\SteamLibrary\steamapps\common\OM
 
 The geometry exporter writes intermediate model files. The build command below
 exports the included buses, generates their definitions, compiles the
-models, packages the mod, and checks the package. The other inventoried buses
-still need geometry and definitions.
+models, packages the mod, and checks the package. All 15 installed drivable
+Hong Kong packages are now covered by the 26 Coach Mode models; remaining
+sub-variants (`110` total `.bus` configs) and non-HK, AI-only, or model-only
+packages are documented in [HK_FLEET.md](HK_FLEET.md).
 
 Only the conversion scripts and reports belong in this repository. Locally
 installed OMSI and SCS game meshes, textures, sounds, compiled packages, Blender
@@ -130,12 +132,13 @@ python .\src\e6m_ets2\prepare_test.py
 
 With ETS2 closed and Steam running, open the generated **Start ETS2 Coach
 Test.cmd**, create a local test profile, and activate only **Hong Kong Bus
-Conversion Pack**. In Coach Mode, look for E6M, ATENU and K230UB ASB under Scania
-and B8L V6B under Volvo. These locations follow the packaged dealer and browser
-presets and await an in-game check. The E6M truck prototype
-remains at Access Mod Dealer / Scania. Use F2 virtual mirrors and automatic
-transmission. Dashboard controls, destination displays, animated doors, wipers,
-and passenger boarding remain unfinished for both coaches.
+Conversion Pack**. In Coach Mode, check the 26 packaged models across Scania
+(13), Volvo (8), and MAN (5) dealers (see [HK_FLEET.md](HK_FLEET.md)). These
+locations follow the packaged dealer and browser presets and await an in-game
+check. The E6M truck prototype remains at Access Mod Dealer / Scania. Use F2
+virtual mirrors and automatic transmission. Dashboard controls, destination
+displays, animated doors, wipers, and passenger boarding remain unfinished for
+these coaches.
 
 After a failure, preserve `game.log.txt` and `game.crash.txt` from the game home
 before restarting. Check the mod version in that log and record the exact stage
