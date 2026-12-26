@@ -11,6 +11,7 @@ if str(ETS2_DIR) not in sys.path:
 
 from settings import COACH_SOURCES, COACH_METADATA
 from legends_settings import LEGENDS_BUSES
+from variants_settings import VARIANTS_BUSES
 
 VALID_DEALERS = {"scania", "volvo", "man"}
 
@@ -32,6 +33,13 @@ class Ets2FleetMetadataTests(unittest.TestCase):
             uid = f"hkleg.{key.replace('_', '')}"
             self.assertNotIn(uid, seen, f"Duplicate legend unit ID {uid} for {key} and {seen.get(uid)}")
             seen[uid] = f"legends:{key}"
+            self.assertIn(spec["dealer"], VALID_DEALERS, f"Invalid dealer for {key}: {spec['dealer']}")
+            self.assertGreater(spec["mass"], 0)
+            self.assertGreater(spec["cap"], 0)
+        for key, spec in VARIANTS_BUSES.items():
+            uid = f"hkvar.{key.replace('_', '')}"
+            self.assertNotIn(uid, seen, f"Duplicate variant unit ID {uid} for {key} and {seen.get(uid)}")
+            seen[uid] = f"variants:{key}"
             self.assertIn(spec["dealer"], VALID_DEALERS, f"Invalid dealer for {key}: {spec['dealer']}")
             self.assertGreater(spec["mass"], 0)
             self.assertGreater(spec["cap"], 0)

@@ -12,10 +12,14 @@ vertices, and `compresslevel=1` packing. Preflight passed (`18,453` files, `5,06
 textures, `0` errors); dealer preview, purchasing and driving await in-game testing.
 See the [Hong Kong fleet list](HK_FLEET.md) for all 40 models plus the companion
 `HK_Legends_ETS2_v0.1.scs` (`0.3.0`, `101` AI-source, Coaster & heritage Hong Kong
-legends, `488.0 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`),
-totaling **141** Hong Kong buses and minibuses across KMB, CTB, NWFB, LWB, NLB,
-MTR Bus, GMB, RMB, AMS and School/Private. Use `prepare_test.py --with-legends`
-to stage both packs together in an isolated ETS2 test profile.
+legends, `488.0 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`)
+and `HK_Variants_ETS2_v0.1.scs` (`0.1.0`, `22` door, livery & sub-variant models,
+`1,191.9 MB`, `0` cross-mod unit collisions, built by
+`build_legends_pack.py --pack variants`), totaling **163** Hong Kong buses and
+minibuses across KMB, CTB, NWFB, LWB, NLB, MTR Bus, GMB, RMB, AMS and
+School/Private. Run `audit_all_packs.py` to verify all three packs together, and
+use `prepare_test.py --with-legends --with-variants` to stage all packs together
+in an isolated ETS2 test profile.
 
 ## Crash investigation
 
@@ -84,9 +88,10 @@ python .\src\e6m_ets2\build_bus_geometry.py 'A:\SteamLibrary\steamapps\common\OM
 The geometry exporter writes intermediate model files. The build command below
 exports the included buses, generates their definitions, compiles the
 models, packages the mod, and checks the package. All 15 installed drivable
-Hong Kong packages are now covered by the 26 Coach Mode models; remaining
-sub-variants (`110` total `.bus` configs) and non-HK, AI-only, or model-only
-packages are documented in [HK_FLEET.md](HK_FLEET.md).
+Hong Kong packages are covered by the 40 main Coach Mode models (plus 123
+additional AI, Coaster, heritage, and door/livery variants across the Legends
+and Variants companion packs); non-HK, AI-only, and model-only packages are
+documented in [HK_FLEET.md](HK_FLEET.md).
 
 Only the conversion scripts and reports belong in this repository. Locally
 installed OMSI and SCS game meshes, textures, sounds, compiled packages, Blender
@@ -135,10 +140,12 @@ python .\src\e6m_ets2\prepare_test.py
 
 With ETS2 closed and Steam running, open the generated **Start ETS2 Coach
 Test.cmd**, create a local test profile, and activate only **Hong Kong Bus
-Conversion Pack**. In Coach Mode, check the 26 packaged models across Scania
-(13), Volvo (8), and MAN (5) dealers (see [HK_FLEET.md](HK_FLEET.md)). These
-locations follow the packaged dealer and browser presets and await an in-game
-check. The E6M truck prototype remains at Access Mod Dealer / Scania. Use F2
+Conversion Pack** (or add the Legends and Variants packs when staged with
+`--with-legends --with-variants`). In Coach Mode, check the 40 main packaged
+models across Scania (16), Volvo (12), and MAN (12) dealers (see
+[HK_FLEET.md](HK_FLEET.md)). These locations follow the packaged dealer and
+browser presets and await an in-game check. The E6M truck prototype remains at
+Access Mod Dealer / Scania. Use F2
 virtual mirrors and automatic transmission. Dashboard controls, destination
 displays, animated doors, wipers, and passenger boarding remain unfinished for
 these coaches.

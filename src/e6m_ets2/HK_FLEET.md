@@ -59,7 +59,8 @@ Packaged separately (`101` AI-source, Coaster and heritage models across Scania
 `52`, Volvo `35`, MAN `14`; `12,044` files, `488.0 MB`, `1,314` `.sii` files,
 `3,157` DDS textures, `0` compiler errors, `0` cross-mod unit collisions with the
 main 40-bus pack; installed locally, **in-game ETS2 testing pending**). Together
-both mods provide **141 distinct Hong Kong buses and minibuses** covering
+with the main pack and `HK_Variants_ETS2_v0.1.scs` below, all three packs
+provide **163 distinct Hong Kong buses and minibuses** covering
 **KMB, CTB, NWFB, LWB, NLB, MTR Bus, GMB, RMB, AMS, and School/Private**:
 
 - **MTR Bus**: `MTR_1`, `MTR_2`
@@ -74,9 +75,26 @@ both mods provide **141 distinct Hong Kong buses and minibuses** covering
 - **Toyota Coaster Minibus extras**: School/Blank S7, `AMS` S6/S7, Red S3/S5/S6, Long S5LS, Electric-door S6DL & White S6DL
 - **High-detail heritage / livery player-grade models** (exact steering-wheel eye): `5550_CMB` (CMB heritage), `5518_Farewell` (NWFB farewell), `ATEE_Ex_LWB` (KMB ex-LWB), `Dennis_Dragon_ADS_NPHxMB`, `AVBWU1`
 
+## Companion pack: `HK_Variants_ETS2_v0.1.scs` (`0.1.0`)
+
+Packaged separately (`22` extra Hong Kong door, livery, and sub-variant models
+across Scania `15`, Volvo `5`, MAN `2`; `11,953` files, `1,191.9 MB`, `287`
+`.sii` files, `3,270` DDS textures, `0` compiler errors, `0` cross-mod unit
+collisions with the main and legends packs; built by
+`build_legends_pack.py --pack variants`, installed locally, **in-game ETS2
+testing pending**):
+
+- **ADL Enviro500 / MMC variants**: `e6m_grey` (KMB E6M Grey/White), `atenu_v` (KMB ATENU Voith), `atee_1_5` (KMB ATEE 1-5), `lwb_805` (LWB MKII 805), `nwst_317` (NWFB/CTB 317-321), `nwst_4020` (NWFB 11.3M Deans Doors), `nwst_4023` (NWFB 11.3M Ventura Doors), `nwst_5500` (NWFB 5500), `ctb_5518_fw` (Citybus 5518 Farewell), `ctb_8100_lv` (Citybus 8100 LV), `ctb_8128` (Citybus 8128-8204)
+- **Single-decker & Neoplan / YoungMan variants**: `aau_os` (KMB Enviro200 AAU OS Display), `asb_gorba` (KMB Scania K230UB ASB Gorba), `asc9` (KMB Scania K230UB ASC9), `ctb_6001_07` (NWFB/CTB Neoplan Centroliner 6001 2007), `ym_1830_ld` (CTB YoungMan #1830 Loud)
+- **Volvo B8L / B9TL & AI variants**: `v6b_white` (KMB B8L V6B White), `v6b_xl6027` (KMB B8L XL6027), `avbw59` (KMB B9TL AVBW59), `avbwu669` (KMB B9TL AVBWU669), `alx_3asve3` (KMB Trident ALX500 3ASVE3, AI-source), `b8l_v6x1` (KMB B8L 12.8M V6X1, AI-source)
+
 ## Still not locally installed
 
-Real-life Hong Kong families without local OMSI 2 meshes (such as newer BYD
+All 15 installed drivable Hong Kong OMSI 2 bus packages are covered (`bus_inventory.json`
+also lists duplicate/legacy AI or model folders such as `AI_KMB_SCANIAASU`,
+`AI_KMB_V6X`, `AI_KMB_Volvo_V6B`, `AI_KMB_Volvo_Wright`, `AI_NWFB_VOLVO_VA`, and
+`Toyota_Coaster_Series3-6_HK2`, whose bus families are already represented in the
+163-model fleet). Real-life Hong Kong families without local OMSI 2 meshes (such as newer BYD
 B12D double-deckers, Enviro500EV, MCW Metrobus, Leyland Olympian, Yutong/Higer
 cross-boundary coaches) require licensed 3D sources or custom Blender modeling.
 See the [build guide](README.md) to generate the local inventory.

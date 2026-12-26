@@ -10,6 +10,7 @@ from pathlib import Path
 
 from settings import ROOT, GAME_HOME, VERSION, COACH_SOURCES, COACH_METADATA
 from legends_settings import LEGENDS_VERSION, LEGENDS_MODNAME, LEGENDS_BUSES
+from variants_settings import VARIANTS_VERSION, VARIANTS_MODNAME, VARIANTS_BUSES
 
 OUT_DIR = ROOT / "outputs/E6M_ETS2"
 MAIN_MOD = "ADL_E6M_ETS2_Test_v0.1.scs"
@@ -45,6 +46,7 @@ def main() -> None:
     packs = [
         ("main", MAIN_MOD, VERSION, 1 + len(COACH_SOURCES)),
         ("legends", LEGENDS_MODNAME, LEGENDS_VERSION, len(LEGENDS_BUSES)),
+        ("variants", VARIANTS_MODNAME, VARIANTS_VERSION, len(VARIANTS_BUSES)),
     ]
     summary = {"packs": {}, "cross_mod_collisions": [], "total_coach_models": 0, "dealers": {}}
     all_units: dict[str, str] = {}
@@ -53,6 +55,8 @@ def main() -> None:
     for k in COACH_SOURCES:
         dealers[COACH_METADATA[k]["dealer"]] += 1
     for k, spec in LEGENDS_BUSES.items():
+        dealers[spec["dealer"]] += 1
+    for k, spec in VARIANTS_BUSES.items():
         dealers[spec["dealer"]] += 1
 
     for label, mod_name, ver, count in packs:

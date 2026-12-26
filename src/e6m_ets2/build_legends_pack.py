@@ -21,6 +21,7 @@ import zipfile
 
 from settings import ROOT, GAME_HOME, OMSI_VEHICLES
 from legends_settings import LEGENDS_VERSION, LEGENDS_MODNAME, LEGENDS_MOUNT, LEGENDS_BUSES
+from variants_settings import VARIANTS_VERSION, VARIANTS_MODNAME, VARIANTS_MOUNT, VARIANTS_BUSES
 from inspect_bus import model_cfg_for_bus
 import build_bus_geometry as bg
 from validate_e6m_defs import Parser, check_model_variant, compiled_locators
@@ -33,10 +34,37 @@ STOCK_DEF = ROOT / "work/ets2_def"
 BUS_DLC = ROOT / "work/coach_dlc_extract"
 MAIN_PACK = OUT_DIR / "ADL_E6M_ETS2_Test_v0.1.scs"
 REPORT_DIR = ROOT / "work/legends_models"
+ACTIVE_MOUNT = LEGENDS_MOUNT
+ACTIVE_VERSION = LEGENDS_VERSION
+ACTIVE_MODNAME = LEGENDS_MODNAME
+ACTIVE_BUSES = LEGENDS_BUSES
+ACTIVE_PREFIX = "hkleg"
+ACTIVE_MODEL_PREFIX = "leg"
+ACTIVE_TITLE = "Hong Kong Legends Bus Pack (AI-source prototypes)"
+ACTIVE_REPORT_FILE = "LEGENDS_BUILD_REPORT.json"
+SIBLING_PACKS: list[Path] = [MAIN_PACK]
+
+
+def configure_pack(pack: str) -> None:
+    global SRC_ROOT, CACHE_DIR, REPORT_DIR, ACTIVE_MOUNT, ACTIVE_VERSION, ACTIVE_MODNAME
+    global ACTIVE_BUSES, ACTIVE_PREFIX, ACTIVE_MODEL_PREFIX, ACTIVE_TITLE, ACTIVE_REPORT_FILE, SIBLING_PACKS
+    if pack == "variants":
+        SRC_ROOT = ROOT / "work/scs_variants"
+        ACTIVE_MOUNT = VARIANTS_MOUNT
+        CACHE_DIR = TOOLS_DIR / "rsrc" / VARIANTS_MOUNT / "@cache"
+        REPORT_DIR = ROOT / "work/variants_models"
+        ACTIVE_VERSION = VARIANTS_VERSION
+        ACTIVE_MODNAME = VARIANTS_MODNAME
+        ACTIVE_BUSES = VARIANTS_BUSES
+        ACTIVE_PREFIX = "hkvar"
+        ACTIVE_MODEL_PREFIX = "var"
+        ACTIVE_TITLE = "Hong Kong Bus Variants Pack (Doors & Liveries)"
+        ACTIVE_REPORT_FILE = "VARIANTS_BUILD_REPORT.json"
+        SIBLING_PACKS = [MAIN_PACK, OUT_DIR / LEGENDS_MODNAME]
 
 
 def ensure_mount() -> None:
-    junction = TOOLS_DIR / LEGENDS_MOUNT
+    junction = TOOLS_DIR / ACTIVE_MOUNT
     SRC_ROOT.mkdir(parents=True, exist_ok=True)
     if not junction.exists():
         subprocess.run(
@@ -45,21 +73,21 @@ def ensure_mount() -> None:
         )
     mount_file = TOOLS_DIR / "extra_mount.txt"
     lines = [ln.strip() for ln in mount_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    if LEGENDS_MOUNT not in lines:
-        lines.append(LEGENDS_MOUNT)
+    if ACTIVE_MOUNT not in lines:
+        lines.append(ACTIVE_MOUNT)
         mount_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def export_legend(key: str, spec: dict, skip_existing: bool = False) -> dict:
     report_path = REPORT_DIR / f"{key}.json"
-    dest = SRC_ROOT / "vehicle/truck" / f"leg_{key}"
+    model_key = f"{ACTIVE_MODEL_PREFIX}_{key}"
+    dest = SRC_ROOT / "vehicle/truck" / model_key
     pim_path = dest / "coach.pim"
     if skip_existing and report_path.is_file() and pim_path.is_file():
         return json.loads(report_path.read_text(encoding="utf-8"))
 
     bus_file = (OMSI_VEHICLES / spec["src"]).resolve()
     cfg = bus_file if bus_file.suffix.lower() == ".cfg" else model_cfg_for_bus(bus_file)
-    model_key = f"leg_{key}"
     builder, _cfg_blocks = bg.make_builder(bus_file, cfg, model_key)
     builder.DEST = dest
     builder.TEXT = dest / "textures"
@@ -161,13 +189,13 @@ def _put(rel: str, text: str) -> None:
 
 def write_definitions(reports: dict[str, dict]) -> None:
     by_dealer = {"scania": [], "volvo": [], "man": []}
-    for key, spec in LEGENDS_BUSES.items():
+    for key, spec in ACTIVE_BUSES.items():
         rep = reports[key]
         axles = rep["axles"]
         drive_axle = rep["drive_axle"]
-        model_key = f"leg_{key}"
+        model_key = f"{ACTIVE_MODEL_PREFIX}_{key}"
         slug = key.replace("_", "")
-        unit_id = f"hkleg.{slug}"
+        unit_id = f"{ACTIVE_PREFIX}.{slug}"
         chs_id = "4x2" if axles == 2 else "6x2"
         dealer = spec["dealer"]
         by_dealer[dealer].append(spec["series"])
@@ -421,9 +449,9 @@ accessory_addon_tank_data : 350l.{unit_id}.coach.tank
 
     _put("manifest.sii", f'''SiiNunit
 {{
-mod_package : .hk_legends_package {{
- package_version: "{LEGENDS_VERSION}"
- display_name: "Hong Kong Legends Bus Pack (AI-source prototypes)"
+mod_package : .{ACTIVE_PREFIX}_package {{
+ package_version: "{ACTIVE_VERSION}"
+ display_name: "{ACTIVE_TITLE}"
  author: "Original OMSI asset authors; local ETS2 conversion"
  category[]: "truck"
  description_file: "mod_description.txt"
@@ -431,49 +459,50 @@ mod_package : .hk_legends_package {{
 }}
 ''')
     _put("mod_description.txt",
-         f"Companion pack with {len(LEGENDS_BUSES)} AI-source Hong Kong bus legends for ETS2 Coach Mode.\n"
+         f"Companion pack with {len(ACTIVE_BUSES)} Hong Kong bus models for ETS2 Coach Mode.\n"
          f"Scania dealer: {len(by_dealer['scania'])} models | Volvo dealer: {len(by_dealer['volvo'])} models | MAN dealer: {len(by_dealer['man'])} models.\n"
-         "Includes Enviro400, Enviro500 Hybrid, E6X/UE6X 12.8M, Cityflyer 800X, Dennis Trident ALX500/Duple Metsec, Volgren, MAN 24.310, and Volvo Olympian.\n"
-         "Uses provisional cab eye coordinates and drivetrain approximations; in-game testing pending.\n")
-    print(f"Wrote definitions for {len(LEGENDS_BUSES)} legend models (Scania={len(by_dealer['scania'])}, Volvo={len(by_dealer['volvo'])}, MAN={len(by_dealer['man'])})")
+         "In-game testing pending.\n")
+    print(f"Wrote definitions for {len(ACTIVE_BUSES)} models (Scania={len(by_dealer['scania'])}, Volvo={len(by_dealer['volvo'])}, MAN={len(by_dealer['man'])})")
 
 
 def compile_pack() -> None:
     tools_bin = TOOLS_DIR / "bin/win_x64/tools"
-    res = subprocess.run([str(tools_bin / "resconvert.exe"), "-update", "-root", LEGENDS_MOUNT], cwd=tools_bin)
-    shutil.copy2(tools_bin / "mass_convert.log", ROOT / "work/compile_legends.log")
+    res = subprocess.run([str(tools_bin / "resconvert.exe"), "-update", "-root", ACTIVE_MOUNT], cwd=tools_bin)
+    log_path = ROOT / f"work/compile_{ACTIVE_MOUNT}.log"
+    shutil.copy2(tools_bin / "mass_convert.log", log_path)
     if res.returncode != 0:
-        raise RuntimeError(f"resconvert failed for {LEGENDS_MOUNT} (exit {res.returncode}); inspect work/compile_legends.log")
+        raise RuntimeError(f"resconvert failed for {ACTIVE_MOUNT} (exit {res.returncode}); inspect {log_path}")
 
 
 def package_and_validate(reports: dict[str, dict]) -> dict:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    for key in LEGENDS_BUSES:
+    for key in ACTIVE_BUSES:
         for name in ("coach.pmd", "coach.pmg", "coach.pmc", "interior.pmd", "interior.pmg"):
-            p = CACHE_DIR / "vehicle/truck" / f"leg_{key}" / name
+            p = CACHE_DIR / "vehicle/truck" / f"{ACTIVE_MODEL_PREFIX}_{key}" / name
             minimum = 100 if name.endswith(".pmc") else (200 if name.endswith(".pmd") else 500)
             assert p.is_file() and p.stat().st_size > minimum, f"Missing/tiny compiled file: {p}"
-    log = (ROOT / "work/compile_legends.log").read_text(errors="replace")
-    assert "*** ERROR ***" not in log, "Compiler reported errors in compile_legends.log"
+    log = (ROOT / f"work/compile_{ACTIVE_MOUNT}.log").read_text(errors="replace")
+    assert "*** ERROR ***" not in log, f"Compiler reported errors in compile_{ACTIVE_MOUNT}.log"
     assert "Conversion finished" in log, "Compiler did not finish"
 
     files = sorted(p for p in CACHE_DIR.rglob("*") if p.is_file())
-    out_scs = OUT_DIR / LEGENDS_MODNAME
+    out_scs = OUT_DIR / ACTIVE_MODNAME
     with zipfile.ZipFile(out_scs, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as z:
         for p in files:
             z.write(p, p.relative_to(CACHE_DIR).as_posix())
 
-    # Collect global unit IDs from the main pack to prove ZERO cross-mod collisions.
-    main_units: set[str] = set()
-    if MAIN_PACK.is_file():
-        with zipfile.ZipFile(MAIN_PACK) as mz:
-            for nm in mz.namelist():
-                if not nm.endswith(".sii") or nm == "manifest.sii":
-                    continue
-                txt = mz.read(nm).decode("utf-8-sig")
-                for m in re.finditer(r"(?m)^[A-Za-z_0-9]+\s*:\s*([A-Za-z_0-9.]+)\s*\{", txt):
-                    if not m[1].startswith("."):
-                        main_units.add(m[1])
+    # Collect global unit IDs from all sibling packs to prove ZERO cross-mod collisions.
+    sibling_units: set[str] = set()
+    for sib in SIBLING_PACKS:
+        if sib.is_file():
+            with zipfile.ZipFile(sib) as mz:
+                for nm in mz.namelist():
+                    if not nm.endswith(".sii") or nm == "manifest.sii":
+                        continue
+                    txt = mz.read(nm).decode("utf-8-sig")
+                    for m in re.finditer(r"(?m)^[A-Za-z_0-9]+\s*:\s*([A-Za-z_0-9.]+)\s*\{", txt):
+                        if not m[1].startswith("."):
+                            sibling_units.add(m[1])
 
     with zipfile.ZipFile(out_scs) as z:
         assert z.testzip() is None
@@ -500,7 +529,7 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
             for name in defs:
                 if name.startswith("."): continue
                 assert name not in owners, f"Duplicate unit {name} in {p} and {owners[name]}"
-                assert name not in main_units, f"Cross-mod unit collision with main pack: {name}"
+                assert name not in sibling_units, f"Cross-mod unit collision with sibling pack: {name}"
                 owners[name] = p
         dds_count = 0
         for p in sorted(names):
@@ -514,12 +543,10 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
             size = sum(max(1, (max(1, w >> i) + 3) // 4) * max(1, (max(1, h >> i) + 3) // 4) * 16 for i in range(mips))
             assert len(blob) == 148 + size
             dds_count += 1
-        for key, spec in LEGENDS_BUSES.items():
+        for key, spec in ACTIVE_BUSES.items():
             rep = reports[key]
             axles = rep["axles"]
-            slug = key.replace("_", "")
-            unit_id = f"hkleg.{slug}"
-            model_key = f"leg_{key}"
+            model_key = f"{ACTIVE_MODEL_PREFIX}_{key}"
             chs_id = "4x2" if axles == 2 else "6x2"
             expected = {"wheel_a_0", "wheel_a_1", "wheel_b_0", "wheel_b_1"} | ({"wheel_a_2", "wheel_a_3"} if axles == 3 else set())
             locs = compiled_locators(z.read(f"vehicle/truck/{model_key}/coach.pmg"))
@@ -532,9 +559,9 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
             check_model_variant(z.read(f"vehicle/truck/{model_key}/coach.pmd"), "bus_cab", model_key)
 
     report = {
-        "package": LEGENDS_MODNAME,
-        "version": LEGENDS_VERSION,
-        "models": len(LEGENDS_BUSES),
+        "package": ACTIVE_MODNAME,
+        "version": ACTIVE_VERSION,
+        "models": len(ACTIVE_BUSES),
         "files": len(files),
         "bytes": out_scs.stat().st_size,
         "sha256": hashlib.sha256(out_scs.read_bytes()).hexdigest(),
@@ -544,7 +571,7 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
         "compiler_errors": 0,
         "game_runtime_verified": False,
     }
-    (OUT_DIR / "LEGENDS_BUILD_REPORT.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (OUT_DIR / ACTIVE_REPORT_FILE).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
     return report
 
@@ -556,10 +583,10 @@ def install_pack() -> None:
         check=False,
     )
     assert running.returncode == 0, "Close ETS2 before installing"
-    src = OUT_DIR / LEGENDS_MODNAME
-    dst = GAME_HOME / "mod" / LEGENDS_MODNAME
+    src = OUT_DIR / ACTIVE_MODNAME
+    dst = GAME_HOME / "mod" / ACTIVE_MODNAME
     if dst.exists():
-        bk = ROOT / "work/install_backups" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "_legends")
+        bk = ROOT / "work/install_backups" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + f"_{ACTIVE_MOUNT}")
         bk.mkdir(parents=True, exist_ok=True)
         shutil.copy2(dst, bk / dst.name)
     tmp = dst.with_suffix(".installing")
@@ -570,12 +597,14 @@ def install_pack() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pack", choices=("legends", "variants"), default="legends")
     parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--install", action="store_true")
     args = parser.parse_args()
+    configure_pack(args.pack)
     ensure_mount()
     reports = {key: export_legend(key, spec, skip_existing=args.skip_existing)
-               for key, spec in LEGENDS_BUSES.items()}
+               for key, spec in ACTIVE_BUSES.items()}
     write_definitions(reports)
     compile_pack()
     package_and_validate(reports)
