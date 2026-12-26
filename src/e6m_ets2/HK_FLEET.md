@@ -53,25 +53,26 @@ verification is still pending**.
 | MAN | `coaster_s5_gmb` | Toyota Coaster Series 5 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 | MAN | `coaster_s3_gmb` | Toyota Coaster Series 3 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 
-## Companion pack: `HK_Legends_ETS2_v0.1.scs` (`0.2.0`)
+## Companion pack: `HK_Legends_ETS2_v0.1.scs` (`0.3.0`)
 
-Packaged separately (`77` AI-source and Coaster models across Scania `37`, Volvo
-`26`, MAN `14`; `7,149` files, `173.9 MB`, `1,002` `.sii` files, `1,850` DDS
-textures, `0` compiler errors, `0` cross-mod unit collisions with the main
-40-bus pack; installed locally, **in-game ETS2 testing pending**). Together both
-mods provide **117 distinct Hong Kong buses and minibuses** covering **KMB, CTB,
-NWFB, LWB, NLB, MTR Bus, GMB, RMB, and AMS**:
+Packaged separately (`101` AI-source, Coaster and heritage models across Scania
+`52`, Volvo `35`, MAN `14`; `12,044` files, `488.0 MB`, `1,314` `.sii` files,
+`3,157` DDS textures, `0` compiler errors, `0` cross-mod unit collisions with the
+main 40-bus pack; installed locally, **in-game ETS2 testing pending**). Together
+both mods provide **141 distinct Hong Kong buses and minibuses** covering
+**KMB, CTB, NWFB, LWB, NLB, MTR Bus, GMB, RMB, AMS, and School/Private**:
 
 - **MTR Bus**: `MTR_1`, `MTR_2`
-- **Scania K310UD Double-Decker**: `ASUD_AI`
+- **Scania K310UD Double-Decker & K230UB**: `ASUD_AI`, `ASC2_AI`
 - **NLB & KMB Enviro400**: `AI_NLB_E400_FL`, `ATSE_AI`
-- **KMB Enviro500 Hybrid, Euro5 & MMC 12.8M**: `E50H_AI`, `ATEU_LH`, `E6X_AI`, `E6T1_AI`, `E6T2_AI`, `E6M_AI`, `ATENU_FL_AI_Red`, `3ATENU_FL_AI`, `3ATENU_FL_AI_Red`, `UE6X_AI`, `15XX`, `25XX`, `55XX`, `95XX_AI`, `AAS_AI`
-- **Citybus / NWFB Enviro500**: `63XX`, `800X_AI`, `83XX_AI`, `5542`, `8110`, `NWFB 55XX_AI`
-- **KMB/LWB/NWS Volvo B8L & B9TL**: `AVBE_LH`, `AVBML1_AI`, `MCV_UV6X`, `Wright_UV6X_AI`, `V6P`, `V6XP`, `AV6X`, `3XX_AI`, `45XX_AI`, `95XX_AI`, Red `AVBWU`/`3AVBWU`
+- **KMB Enviro500 Hybrid, Euro5, Short & MMC 12.8M**: `E50H_AI`, `ATEU_LH`, `AEE_AI`, `AES`, `E5S_AI`, `E6X_AI`, `E6X144_AI`, `E6X_AI_LimitedOrg`, `E6T1_AI`, `E6T2_AI`, `E6M_AI`, `E6M126_AI`, `ATENU_FL_AI_Red`, `3ATENU_FL_AI`, `3ATENU_FL_AI_Red`, `UE6X_AI`, `UE6X1-9`, `15XX`, `25XX`, `55XX`, `65XX_AI`, `95XX_AI`, `AAS_AI`
+- **LWB / Citybus / NWFB Enviro500**: `ATE_LWB`, `ATEU_LWB`, `AVBE_LWB`, `63XX`, `800X_AI`, `83XX_AI`, `5542`, `8110`, `NWFB 55XX_AI`
+- **KMB/LWB/NWS Volvo B8L & B9TL**: `AVBE_LH`, `MCV_V6B_AI`, `AVBML1/2_AI`, `MCV_UV6X`, `Wright_UV6X_AI`, `V6X112_AI`, `V6B_F18/F20_AI`, `V6P`, `V6XP`, `AV6X`, `3XX_AI`, `45XX_AI`, `95XX_AI`, Red `AVBWU`/`3AVBWU`
 - **Dennis Trident (ALX500 & Duple Metsec)**: `CTB_22XX1/2_AI`, `3ASVE2_AI`, `3ASVP_AI`, `ATR_AI`, `ATS_AI`, `ATS_ZF_AI`, `ASV_AI`, `5001/5041/5061/5090_AI`
 - **Volgren & Neoplan/MAN**: `3ASVE3_AI`, `AVD1_AI`, `KMB_AMN1/2`, `KMB_AP2/3`, `CTB_2500_AI`
-- **Volvo Olympian**: `KMB_3AV_D10A/CT/TD_AI`, `KMB_AV_D10A_AI`, `KMB_S3V_AI`, `CTB_4xx/5xx/6xx/6xx_LV_AI`, `NWFB_VA/RS_AI`
+- **Volvo Olympian**: `KMB_3AV_D10A/CT/DT/TD_AI`, `KMB_AV_D10A/TD_AI`, `KMB_S3V_AI`, `CTB_4xx/5xx/6xx/6xx_LV_AI`, `NWFB_VA/RS_AI`
 - **Toyota Coaster Minibus extras**: School/Blank S7, `AMS` S6/S7, Red S3/S5/S6, Long S5LS, Electric-door S6DL & White S6DL
+- **High-detail heritage / livery player-grade models** (exact steering-wheel eye): `5550_CMB` (CMB heritage), `5518_Farewell` (NWFB farewell), `ATEE_Ex_LWB` (KMB ex-LWB), `Dennis_Dragon_ADS_NPHxMB`, `AVBWU1`
 
 ## Still not locally installed
 

@@ -80,8 +80,13 @@ def export_legend(key: str, spec: dict, skip_existing: bool = False) -> dict:
     front_z, rear_z = body_bounds[2][0], body_bounds[2][1]
     bottom, top = body_bounds[1]
     x_extent = max(abs(body_bounds[0][0]), abs(body_bounds[0][1]))
-    # Compute realistic HK right-hand-drive cab eye from actual body envelope.
-    eye = (0.68, 2.05 if top > 3.6 else 1.92, front_z + 1.15)
+    # Use exact steering-wheel center when present (player-grade heritage models); otherwise envelope fallback.
+    try:
+        steering = bg.find_steering_wheel(_cfg_blocks, builder.MESHES)
+        wc = bg.center(steering)
+        eye = (wc[0], wc[1] + 0.45, wc[2])
+    except ValueError:
+        eye = (0.68, 2.05 if top > 3.6 else 1.92, front_z + 1.15)
 
     locators = [
         {"name": "cabin", "pos": (0, 0, 0), "part": "chs", "rot": (1, 0, 0, 0)},

@@ -11,10 +11,11 @@ snapping, `*_shadow*.o3d` / `invisible*.o3d` exclusion, piece splitting above 60
 vertices, and `compresslevel=1` packing. Preflight passed (`18,453` files, `5,060` DDS
 textures, `0` errors); dealer preview, purchasing and driving await in-game testing.
 See the [Hong Kong fleet list](HK_FLEET.md) for all 40 models plus the companion
-`HK_Legends_ETS2_v0.1.scs` (`0.2.0`, `77` AI-source & Coaster Hong Kong legends,
-`173.9 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`),
-totaling **117** Hong Kong buses and minibuses across KMB, CTB, NWFB, LWB, NLB,
-MTR Bus, GMB, RMB and AMS.
+`HK_Legends_ETS2_v0.1.scs` (`0.3.0`, `101` AI-source, Coaster & heritage Hong Kong
+legends, `488.0 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`),
+totaling **141** Hong Kong buses and minibuses across KMB, CTB, NWFB, LWB, NLB,
+MTR Bus, GMB, RMB, AMS and School/Private. Use `prepare_test.py --with-legends`
+to stage both packs together in an isolated ETS2 test profile.
 
 ## Crash investigation
 

@@ -5,7 +5,7 @@ Kept in a separate SCS mod archive (HK_Legends_ETS2_v0.1.scs) so the main
 together in ETS2 Coach Mode.
 """
 
-LEGENDS_VERSION = '0.2.0'
+LEGENDS_VERSION = '0.3.0'
 LEGENDS_MODNAME = 'HK_Legends_ETS2_v0.1.scs'
 LEGENDS_MOUNT = 'hk_legends'
 
@@ -129,4 +129,29 @@ LEGENDS_BUSES = {
     'coaster_s6dl': {'src': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series6DL_ED.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6DL Electric Door GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3450, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
     'coaster_s6dlw': {'src': 'Toyota_Coaster_Series3-6_HK/model/model_Van_white_Series6DL_ED.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6DL White (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3450, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
     'coaster_s6_ams': {'src': 'Toyota_Coaster_Series3-6_HK_AMS/model/model_Van_Green_Series6.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6 AMS GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3400, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    # Wave 4: remaining distinct AI families + 5 high-detail heritage/livery player-grade buses
+    'lwb_65xx': {'src': 'AI_KMB_DENNIS/65XX_AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M 65XX (CTB/LWB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 92, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_aee': {'src': 'AI_KMB_DENNIS/AEE_AI.bus', 'make': 'ADL', 'series': 'Enviro500 AEE (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_aes': {'src': 'AI_KMB_DENNIS/AES.bus', 'make': 'ADL', 'series': 'Enviro500 AES (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e5s': {'src': 'AI_KMB_DENNIS/E5S_AI.bus', 'make': 'ADL', 'series': 'Enviro500 Short E5S (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 72, 'mass': 14800, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e6x144': {'src': 'AI_KMB_DENNIS/E6X144_AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M E6X144 (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 92, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e6m126': {'src': 'AI_KMB_DENNIS/E6M126_AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC E6M126 (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'lwb_ue6x1': {'src': 'AI_KMB_DENNIS/UE6X1-9 AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M UE6X 1-9 (LWB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 84, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e6x_lorg': {'src': 'AI_KMB_DENNIS/E6X_AI_LimitedOrg.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M E6X Limited (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 92, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_mcv_v6b': {'src': 'AI_KMB_Volvo_B8L/MCV_V6B_AI.bus', 'make': 'Volvo', 'series': 'B8L MCV V6B (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 14200, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_avbml2': {'src': 'AI_KMB_Volvo_B8L/AVBML2_AI.bus', 'make': 'Volvo', 'series': 'B8L AVBML2 (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_v6x112': {'src': 'AI_KMB_Volvo_B8L/V6X112_AI.bus', 'make': 'Volvo', 'series': 'B8L 12.8M V6X112 (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_v6b_f18': {'src': 'AI_KMB_Volvo_B8L/Wright_V6B_F18_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright F18 (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_v6b_f20': {'src': 'AI_KMB_Volvo_B8L/Wright_V6B_F20_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright F20 (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_asc2': {'src': 'AI_KMB_SCANIA/ASC2_AI.bus', 'make': 'Scania', 'series': 'K230UB ASC2 (KMB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 58, 'mass': 10200, 'eng': _ENG_SCA, 'trn': _TRN_ZF6},
+    'lwb_ate_ai': {'src': 'AI_KMB_Enviro500/ATE_LWB.bus', 'make': 'ADL', 'series': 'Enviro500 ATE (LWB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 78, 'mass': 15700, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'lwb_ateu_ai': {'src': 'AI_KMB_Enviro500/ATEU_LWB.bus', 'make': 'ADL', 'series': 'Enviro500 Euro5 ATEU (LWB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 78, 'mass': 15700, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'lwb_avbe_ai': {'src': 'AI_KMB_Enviro500/AVBE_LWB.bus', 'make': 'Volvo', 'series': 'B9TL Enviro500 AVBE (LWB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 78, 'mass': 15200, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_3av_dt': {'src': 'AI_KMB_VOLVO_OLYMPIAN/KMB_3AV_DT_AI.bus', 'make': 'Volvo', 'series': 'Olympian 12M 3AV DT (KMB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    'kmb_av_td': {'src': 'AI_KMB_VOLVO_OLYMPIAN/KMB_AV_TD_AI.bus', 'make': 'Volvo', 'series': 'Olympian 11M AV TD (KMB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 76, 'mass': 14000, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    'nwfb_5550_cmb': {'src': 'ADL_Enviro500_NWST_PACK_SLEEPING/5550_CMB.bus', 'make': 'ADL', 'series': 'Enviro500 5550 CMB Heritage (NWFB)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15710, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'nwfb_5518_fw': {'src': 'ADL_Enviro500_NWST_PACK_SLEEPING/5518_Farewell.bus', 'make': 'ADL', 'series': 'Enviro500 5518 Farewell (NWFB)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15710, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_atee_exlwb': {'src': 'ADL_Enviro500_KMB_ATEE_WV820/ATEE_Ex_LWB.bus', 'make': 'ADL', 'series': 'Enviro500 ATEE Ex-LWB (KMB)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15710, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_ads_mb': {'src': 'Dennis_Dragon 9.9M_KMB_ADS186_235/Dennis_Dragon_ADS186-235_NPHxMB.bus', 'make': 'Dennis', 'series': 'Dragon 9.9M ADS NPHxMB (KMB)', 'dealer': 'scania', 'doors': 2, 'cap': 72, 'mass': 13300, 'eng': _ENG_M11, 'trn': _TRN_VOITH4},
+    'kmb_avbwu1': {'src': 'Volvo_Wright_Family_20241225/AVBWU1.bus', 'make': 'Volvo', 'series': 'B9TL Wright AVBWU1 (KMB)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 14800, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
 }
