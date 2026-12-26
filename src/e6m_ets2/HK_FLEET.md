@@ -53,16 +53,25 @@ verification is still pending**.
 | MAN | `coaster_s5_gmb` | Toyota Coaster Series 5 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 | MAN | `coaster_s3_gmb` | Toyota Coaster Series 3 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 
-## Next wave: companion HK Legends pack (`HK_Legends_ETS2_v0.1.scs`)
+## Companion pack: `HK_Legends_ETS2_v0.1.scs` (`0.1.0`)
 
-Audited **34 additional unencrypted AI-source Hong Kong bus models** ready for
-a separate lightweight companion `.scs` (keeping the main pack under ~1.8 GB):
+Packaged separately (`34` AI-source models, `3,208` files, `77.2 MB`, `837` DDS
+textures, `0` compiler errors, `0` cross-mod unit collisions with the main
+40-bus pack; installed locally, **in-game ETS2 testing pending**). Together both
+mods provide **74 distinct Hong Kong buses and minibuses** across Scania, Volvo
+and MAN Coach Mode dealers:
+
 - **NLB & KMB Enviro400**: `AI_NLB_E400_FL`, `ATSE_AI`
 - **KMB Enviro500 Hybrid & E6X/UE6X 12.8M**: `E50H_AI`, `E6X_AI`, `E6T1_AI`, `3ATENU_FL_AI`, `UE6X_AI`, `15XX`, `25XX`, `55XX`, `95XX_AI`, `AAS_AI`
 - **Citybus / NWFB**: `63XX`, `800X_AI`, `83XX_AI`, `NWFB 55XX_AI`
 - **Dennis Trident (ALX500 & Duple Metsec)**: `CTB_22XX1_AI`, `3ASVE2_AI`, `ATR_AI`, `ATS_AI`, `ASV_AI`, `5001_AI`
 - **Volgren & Neoplan/MAN**: `3ASVE3_AI`, `AVD1_AI`, `KMB_AMN1`, `KMB_AP2`, `CTB_2500_AI`
 - **Volvo Olympian**: `KMB_3AV_D10A_AI`, `KMB_AV_D10A_AI`, `KMB_S3V_AI`, `CTB_4xx_AI`, `CTB_5xx_AI`, `CTB_6xx_AI`, `NWFB_VA_AI`
+
+Next wave candidates in `build_legends_pack.py`: remaining AI/Coaster heritage
+and operator variants (`ATENU_FL_AI_Red`, `3ATENU_FL_AI_Red`, `E6T2_AI`,
+`3ASVP_AI`, `CTB_22XX2_AI`, `NWFB_VA_RS_AI`, `KMB_3AV_CT/DT/TD`, `KMB_AP3`,
+`5041/5061/5090`, Coaster `AMS` / `Red S3–S6` / `S5LS` / `S6DL` / `Blank S7`).
 
 ## Still not locally installed
 
