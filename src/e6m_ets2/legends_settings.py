@@ -5,7 +5,7 @@ Kept in a separate SCS mod archive (HK_Legends_ETS2_v0.1.scs) so the main
 together in ETS2 Coach Mode.
 """
 
-LEGENDS_VERSION = '0.1.0'
+LEGENDS_VERSION = '0.2.0'
 LEGENDS_MODNAME = 'HK_Legends_ETS2_v0.1.scs'
 LEGENDS_MOUNT = 'hk_legends'
 
@@ -30,10 +30,17 @@ _ENG_D10A = {'id': 'd10a', 'name': 'Volvo D10A-245/285 (provisional)', 'info': (
 _ENG_MAN = {'id': 'd2866', 'name': 'MAN D2866 LOH (provisional)', 'info': ('310 hp (228 kW)', '1250 Nm (provisional)'),
             'torque': 1250, 'volume': 12.0, 'rpm_idle': 600, 'rpm_limit': 2300, 'curve': _CURVE_GENERIC}
 
+_ENG_VOL = {'id': 'd9b', 'name': 'Volvo D9B/D8K (provisional)', 'info': ('310-350 hp', '1350 Nm (provisional)'),
+            'torque': 1350, 'volume': 9.4, 'rpm_idle': 600, 'rpm_limit': 2350, 'curve': _CURVE_GENERIC}
+_ENG_SCA = {'id': 'dc9', 'name': 'Scania DC9 310 (provisional)', 'info': ('310 hp (228 kW)', '1550 Nm (provisional)'),
+            'torque': 1550, 'volume': 8.9, 'rpm_idle': 600, 'rpm_limit': 2300, 'curve': _CURVE_GENERIC}
+_ENG_HINO = {'id': 'n04c', 'name': 'Hino N04C 4.0L (provisional)', 'info': ('150 hp (110 kW)', '420 Nm (provisional)'),
+             'torque': 420, 'volume': 4.0, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC}
 _TRN_ZF6 = {'id': 'zf6', 'name': 'ZF EcoLife 6-speed auto', 'diff_ratio': 5.73, 'ratios_forward': _RATIOS_ZF6, 'ratios_reverse': (-4.235,)}
 _TRN_ZF5 = {'id': 'zf5', 'name': 'ZF 5HP 5-speed auto', 'diff_ratio': 5.30, 'ratios_forward': _RATIOS_ZF5, 'ratios_reverse': (-4.84,)}
 _TRN_ZF4 = {'id': 'zf4', 'name': 'ZF 4HP 4-speed auto', 'diff_ratio': 5.12, 'ratios_forward': _RATIOS_ZF4, 'ratios_reverse': (-4.84,)}
 _TRN_VOITH4 = {'id': 'voith4', 'name': 'Voith DIWA 4-speed auto', 'diff_ratio': 5.38, 'ratios_forward': _RATIOS_VOITH4, 'ratios_reverse': (-4.8,)}
+_TRN_AUTO5 = {'id': 'auto5', 'name': '5-speed automatic (provisional)', 'diff_ratio': 4.6, 'ratios_forward': (4.5, 2.5, 1.5, 1.0, 0.75), 'ratios_reverse': (-4.5,)}
 
 LEGENDS_BUSES = {
     # Enviro400 (previously missing!)
@@ -77,4 +84,49 @@ LEGENDS_BUSES = {
     'ctb_5xx': {'src': 'AI_CTB_VOLVO_5XX/CTB_5xx_AI.bus', 'make': 'Volvo', 'series': 'Olympian 5XX (Citybus, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
     'ctb_6xx': {'src': 'AI_CTB_VOLVO_6XX/CTB_6xx_AI.bus', 'make': 'Volvo', 'series': 'Olympian 6XX (Citybus, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
     'nwfb_va_ai': {'src': 'AI_NWFB_VOLVO_OLYMPIAN/NWFB_VA_AI.bus', 'make': 'Volvo', 'series': 'Olympian VA (NWFB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    # Wave 3: MTR Bus, Scania K310UD DD, AVBE, ATEU, B8L Red/LWB, NWS Wright, remaining Trident/Olympian/Coaster
+    'mtr_1': {'src': 'AI_KMB_Enviro500/MTR_1.bus', 'make': 'ADL', 'series': 'Enviro500 8XX (MTR Bus, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'mtr_2': {'src': 'AI_KMB_Enviro500/MTR_2.bus', 'make': 'ADL', 'series': 'Enviro500 8XX v2 (MTR Bus, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_asud': {'src': 'AI_KMB_SCANIA/ASUD_AI.bus', 'make': 'Scania', 'series': 'K310UD Double-Decker ASUD (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15400, 'eng': _ENG_SCA, 'trn': _TRN_ZF6},
+    'kmb_avbe': {'src': 'AI_KMB_Enviro500/AVBE_LH.bus', 'make': 'Volvo', 'series': 'B9TL Enviro500 AVBE (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15200, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_ateu': {'src': 'AI_KMB_Enviro500/ATEU_LH.bus', 'make': 'ADL', 'series': 'Enviro500 Euro5 ATEU (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15700, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_avbml1': {'src': 'AI_KMB_Volvo_B8L/AVBML1_AI.bus', 'make': 'Volvo', 'series': 'B8L 12.8M AVBML1 (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'lwb_mcv_uv6x': {'src': 'AI_KMB_Volvo_B8L/MCV_UV6X.bus', 'make': 'Volvo', 'series': 'B8L MCV 12.8M UV6X (LWB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 84, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'lwb_wright_uv6x': {'src': 'AI_KMB_Volvo_B8L/Wright_UV6X_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright 12.8M UV6X (LWB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 84, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_v6p': {'src': 'AI_KMB_Volvo_B8L/Wright_V6P_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright V6P (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_v6xp': {'src': 'AI_KMB_Volvo_B8L/Wright_V6XP_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright 12.8M V6XP (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_av6x': {'src': 'AI_KMB_Volvo_B8L/Wright_AV6X_AI.bus', 'make': 'Volvo', 'series': 'B8L Wright 12.8M AV6X (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'nws_3xx': {'src': 'AI_NWS_Volvo_Wright/3XX_AI.bus', 'make': 'Volvo', 'series': 'B9TL Wright 3XX (Citybus, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'nws_45xx': {'src': 'AI_NWS_Volvo_Wright/45XX_AI.bus', 'make': 'Volvo', 'series': 'B9TL Wright 45XX (NWFB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'nws_95xx': {'src': 'AI_NWS_Volvo_Wright/95XX_AI.bus', 'make': 'Volvo', 'series': 'B9TL Wright 95XX (Citybus, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 15000, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_avbwu_red': {'src': 'AI_KMB_Volvo_AVBWU_Red/AVBWU_Hanover_Orange.bus', 'make': 'Volvo', 'series': 'B9TL Wright Red AVBWU (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 80, 'mass': 14800, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_avbwu_lred': {'src': 'AI_KMB_Volvo_AVBWU_Long/AVBWU_Hanover_Orange_Red.bus', 'make': 'Volvo', 'series': 'B9TL Wright 12.8M Red 3AVBWU (KMB, AI-source)', 'dealer': 'volvo', 'doors': 3, 'cap': 90, 'mass': 16200, 'eng': _ENG_VOL, 'trn': _TRN_ZF6},
+    'kmb_atenu_red': {'src': 'AI_LWB_DENNIS_UE6X/ATENU_FL_AI_Red.bus', 'make': 'ADL', 'series': 'Enviro500 MMC Red ATENU FL (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_3atenu_red': {'src': 'AI_LWB_DENNIS_UE6X/3ATENU_FL_AI_Red.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M Red 3ATENU (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 92, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e6t2': {'src': 'AI_LWB_DENNIS_UE6X/E6T2_AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC 12.8M E6T2 (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 92, 'mass': 16200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_e6m_ai': {'src': 'AI_LWB_DENNIS_UE6X/E6M_AI.bus', 'make': 'ADL', 'series': 'Enviro500 MMC E6M (KMB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15200, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'nwfb_e500_5542': {'src': 'AI_NWS_Enviro500/5542.bus', 'make': 'ADL', 'series': 'Enviro500 5542 (NWFB, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'ctb_e500_8110': {'src': 'AI_NWS_Enviro500/8110.bus', 'make': 'ADL', 'series': 'Enviro500 8110 (Citybus, AI-source)', 'dealer': 'scania', 'doors': 3, 'cap': 80, 'mass': 15500, 'eng': _ENG_ISL, 'trn': _TRN_ZF6},
+    'kmb_3asvp': {'src': 'AI_KMB_ALX500/3ASVP_AI.bus', 'make': 'Dennis', 'series': 'Trident ALX500 3ASVP (KMB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'kmb_ats_zf': {'src': 'AI_KMB_ALX500/ATS_ZF_AI.bus', 'make': 'Dennis', 'series': 'Trident ALX500 10.6M ATS ZF (KMB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 72, 'mass': 13600, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'nws_5041': {'src': 'AI_NWS_ALX500/5041_AI.bus', 'make': 'Dennis', 'series': 'Trident ALX500 5041 (NWFB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'nws_5061': {'src': 'AI_NWS_ALX500/5061_AI.bus', 'make': 'Dennis', 'series': 'Trident ALX500 5061 (NWFB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'nws_5090': {'src': 'AI_NWS_ALX500/5090_AI.bus', 'make': 'Dennis', 'series': 'Trident ALX500 5090 (NWFB, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'ctb_22xx2': {'src': 'AI_DUPLE_TRIDENT/CTB_22XX2_AI.bus', 'make': 'Dennis', 'series': 'Trident Duple Metsec 22XX v2 (Citybus, AI-source)', 'dealer': 'scania', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_M11, 'trn': _TRN_ZF5},
+    'kmb_amn2': {'src': 'AI_KMB_NEOMAN/KMB_AMN2.bus', 'make': 'MAN', 'series': '24.310 AMN2 (KMB, AI-source)', 'dealer': 'man', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_MAN, 'trn': _TRN_ZF5},
+    'kmb_ap3': {'src': 'AI_KMB_NEOMAN/KMB_AP3.bus', 'make': 'Neoplan', 'series': 'Centroliner N4426 AP3 (KMB, AI-source)', 'dealer': 'man', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_MAN, 'trn': _TRN_ZF5},
+    'kmb_3av_ct': {'src': 'AI_KMB_VOLVO_OLYMPIAN/KMB_3AV_CT_AI.bus', 'make': 'Volvo', 'series': 'Olympian 12M 3AV CT (KMB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    'kmb_3av_td': {'src': 'AI_KMB_VOLVO_OLYMPIAN/KMB_3AV_TD_AI.bus', 'make': 'Volvo', 'series': 'Olympian 12M 3AV TD (KMB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 80, 'mass': 14500, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    'nwfb_va_rs': {'src': 'AI_NWFB_VOLVO_OLYMPIAN/NWFB_VA_RS_AI.bus', 'make': 'Volvo', 'series': 'Olympian VA RS (NWFB, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    'ctb_6xx_lv': {'src': 'AI_CTB_VOLVO_6XX_LV/CTB_6xx_AI.bus', 'make': 'Volvo', 'series': 'Olympian 6XX LV (Citybus, AI-source)', 'dealer': 'volvo', 'doors': 2, 'cap': 78, 'mass': 14200, 'eng': _ENG_D10A, 'trn': _TRN_ZF4},
+    # Coaster AMS, Red S3-S6, School Blank S7, S5LS, S6DL
+    'coaster_s7_blk': {'src': 'Toyota_Coaster_Series7_HK/model/model_Van_Blank_Series7.cfg', 'make': 'Toyota', 'series': 'Coaster Series 7 School/Private (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 19, 'mass': 3690, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s7_ams': {'src': 'Toyota_Coaster_Series7_HK_AMS/model/model_Van_Green_Series7.cfg', 'make': 'Toyota', 'series': 'Coaster Series 7 AMS GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 19, 'mass': 3690, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s6_red': {'src': 'Toyota_Coaster_Series3-6_HK_Red/model/model_Van_Green_Series6.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6 RMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3400, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s5_red': {'src': 'Toyota_Coaster_Series3-6_HK_Red/model/model_Van_Green_Series5.cfg', 'make': 'Toyota', 'series': 'Coaster Series 5 RMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3400, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s3_red': {'src': 'Toyota_Coaster_Series3-6_HK_Red/model/model_Van_Green_Series3.cfg', 'make': 'Toyota', 'series': 'Coaster Series 3 RMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3300, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s5ls': {'src': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series5LS.cfg', 'make': 'Toyota', 'series': 'Coaster Series 5LS LWB GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3500, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s6dl': {'src': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series6DL_ED.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6DL Electric Door GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3450, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s6dlw': {'src': 'Toyota_Coaster_Series3-6_HK/model/model_Van_white_Series6DL_ED.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6DL White (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3450, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
+    'coaster_s6_ams': {'src': 'Toyota_Coaster_Series3-6_HK_AMS/model/model_Van_Green_Series6.cfg', 'make': 'Toyota', 'series': 'Coaster Series 6 AMS GMB (prototype)', 'dealer': 'man', 'doors': 1, 'cap': 16, 'mass': 3400, 'eng': _ENG_HINO, 'trn': _TRN_AUTO5},
 }
