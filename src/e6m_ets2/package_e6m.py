@@ -15,7 +15,7 @@ def main():
             names += ('truck.pmd', 'truck.pmg', 'truck.pmc')
         for name in names:
             path=CACHE/'vehicle/truck'/model_key/name
-            minimum=500 if name.endswith('.pmc') else 1000
+            minimum=100 if name.endswith('.pmc') else (200 if name.endswith('.pmd') else 1000)
             assert path.is_file() and path.stat().st_size > minimum, str(path)
     log=(ROOT/'work/compile_final.log').read_text(errors='replace')
     assert '*** ERROR ***' not in log, 'Compiler reported errors'

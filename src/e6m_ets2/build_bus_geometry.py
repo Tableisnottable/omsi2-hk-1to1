@@ -19,7 +19,7 @@ import inspect_e6m
 
 WHEEL_EXCLUDE_RE = re.compile(r"wheelchair|steering|strw|str_whl|lenkrad", re.IGNORECASE)
 WHEEL_NAME_RE = re.compile(r"^(?:whl|wh\d)", re.IGNORECASE)
-SHADOW_NAME_RE = re.compile(r"(?:^|[\\/])(?:shadow|invisible)[^\\/]*\.o3d$", re.IGNORECASE)
+SHADOW_NAME_RE = re.compile(r"(?:^|[\\/])(?:shadow|invisible)[^\\/]*\.o3d$|_shadow_?\.o3d$", re.IGNORECASE)
 STEER_EXCLUDE_RE = re.compile(r"column|supp|adjust|pedal|bat|wheelchair", re.IGNORECASE)
 STEER_NAME_RE = re.compile(r"strw|lenkrad|steering_wheel|str_whl|dash_str|nino\s+nakano", re.IGNORECASE)
 
@@ -198,8 +198,9 @@ def load_builder():
 
 
 def make_builder(bus_file: Path, cfg: Path, key: str):
+    pkg_root = cfg.parent.parent if bus_file.suffix.lower() == ".cfg" else bus_file.parent
     builder = load_builder()
-    builder.BUS = bus_file.parent
+    builder.BUS = pkg_root
     builder.MODEL_KEY = key
     builder.DEST = ROOT / "work/scs_source/vehicle/truck" / key
     builder.TEXT = builder.DEST / "textures"
@@ -219,7 +220,7 @@ def make_builder(bus_file: Path, cfg: Path, key: str):
         alias = re.sub("[^a-z0-9_]", "_", Path(key_tex).stem)[:36] + "_" + hashlib.sha1(key_tex.encode()).hexdigest()[:6]
         src = None
         if norm_name:
-            base_dirs = (bus_file.parent / "texture", cfg.parent / "texture", bus_file.parent / "Texture")
+            base_dirs = (pkg_root / "texture", cfg.parent / "texture", pkg_root / "Texture")
             stem_path = Path(norm_name)
             candidates = []
             for d in base_dirs:
@@ -344,7 +345,7 @@ def make_builder(bus_file: Path, cfg: Path, key: str):
 
 def export(bus_file: Path, key: str) -> dict:
     meta = COACH_METADATA.get(key, {})
-    cfg = model_cfg_for_bus(bus_file)
+    cfg = bus_file if bus_file.suffix.lower() == ".cfg" else model_cfg_for_bus(bus_file)
     builder, cfg_blocks = make_builder(bus_file, cfg, key)
     builder.TEXT.mkdir(parents=True, exist_ok=True)
     builder.read_meshes()
@@ -361,9 +362,16 @@ def export(bus_file: Path, key: str) -> dict:
     collision_body = [mesh for mesh in envelope_body
                       if not re.search(r"mirror|spiegel|shadow", mesh["name"], re.IGNORECASE)] or envelope_body
     collision_bounds = bounds(collision_body)
-    steering = find_steering_wheel(cfg_blocks, builder.MESHES)
-    wheel_center = center(steering)
-    eye = (wheel_center[0], wheel_center[1] + 0.45, wheel_center[2])
+    try:
+        steering = find_steering_wheel(cfg_blocks, builder.MESHES)
+        wheel_center = center(steering)
+        eye = (wheel_center[0], wheel_center[1] + 0.45, wheel_center[2])
+        steering_name = steering["name"]
+    except ValueError:
+        if "eye_scs" not in meta:
+            raise
+        eye = tuple(float(v) for v in meta["eye_scs"])
+        steering_name = "(provisional metadata eye)"
     x_extent = max(abs(body_bounds[0][0]), abs(body_bounds[0][1]))
     front_z, rear_z = body_bounds[2][0], body_bounds[2][1]
     bottom, top = body_bounds[1]
@@ -427,7 +435,7 @@ def export(bus_file: Path, key: str) -> dict:
         "axle_count": len(axles),
         "drive_axle_index": drive_axle,
         "detected_drive_axle_index": detected_drive,
-        "steering_wheel_mesh": steering["name"],
+        "steering_wheel_mesh": steering_name,
         "axle_centres_scs": axles,
         "body_bounds_scs": body_bounds,
         "collision_bounds_scs": collision_bounds,
@@ -453,7 +461,7 @@ def export(bus_file: Path, key: str) -> dict:
         "wheel_meshes": len(wheels),
         "axles": len(axles),
         "drive_axle": drive_axle,
-        "steering_mesh": steering["name"],
+        "steering_mesh": steering_name,
         "eye": [round(v, 3) for v in eye],
         "dims": [round(v, 2) for v in report["dimensions_metres_xyz"]],
         "missing_textures": len(report["missing_textures"]),

@@ -6,7 +6,7 @@ PROJECT = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('E6M_WORKSPACE', PROJECT.parents[1]/'work/e6m_ets2')).resolve()
 BUS = Path(os.environ.get('E6M_OMSI_BUS', r'A:\SteamLibrary\steamapps\common\OMSI 2\Vehicles\ADL_E500MMC_KMB_E6M'))
 GAME_HOME = Path(os.environ.get('E6M_ETS2_HOME', Path.home()/'Documents/Euro Truck Simulator 2'))
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 OMSI_VEHICLES = Path(os.environ.get('E6M_OMSI_VEHICLES', str(BUS.parent)))
 
 COACH_SOURCES = {
@@ -35,6 +35,20 @@ COACH_SOURCES = {
     'lwb_801': 'Dennis_Enviro500_ATE (KU edited ver)/LWB #801-803 Voith DIWA864.5.bus',
     'youngman_122': 'YoungMan_JNP6120GR_NWS/JNP6122UC_F.bus',
     'youngman_2601': 'YoungMan_JNP6120GR_NWS/#2601.bus',
+    'byd_kmb': 'AI_KMB_BYD/KMB_BYD_AI.bus',
+    'byd_lwb': 'AI_KMB_BYD/LWB_BYD_AI.bus',
+    'coaster_s7_gmb': 'Toyota_Coaster_Series7_HK/model/model_Van_Green_Series7.cfg',
+    'coaster_s7_rmb': 'Toyota_Coaster_Series7_HK/model/model_Van_Red_Series7.cfg',
+    'coaster_s6_gmb': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series6.cfg',
+    'coaster_s5_gmb': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series5.cfg',
+    'coaster_s3_gmb': 'Toyota_Coaster_Series3-6_HK/model/model_Van_Green_Series3.cfg',
+    'lwb_9500': 'ADL_E500MMC_KMB_ATENU/9500.bus',
+    'volvo_v6x111': 'Volvo_B8L_V6B/V6X_111.bus',
+    'volvo_v6b_lug': 'Volvo_B8L_V6B/V6B_LUG.bus',
+    'ctb_9041': 'Volvo_Olympian_NWS_VA56_9041/9041.bus',
+    'adl_ate_voith': 'Dennis_Enviro500_ATE (KU edited ver)/KMB #ATE Voith DIWA864.3E.bus',
+    'nwst_26': 'ADL_Enviro500_NWST_PACK_SLEEPING/26.bus',
+    'volvo_avbwl1': 'Volvo_Wright_Family_20241225/AVBWL1.bus',
 }
 
 _CURVE_D8K = ((0, 0), (550, 650), (900, 1000), (1200, 1400), (1600, 1400),
@@ -50,6 +64,9 @@ _RATIOS_ZF5 = (3.43, 1.92, 1.42, 1.0, 0.83)
 _RATIOS_ZF4 = (3.43, 2.01, 1.42, 1.0)
 _RATIOS_VOITH4 = (5.05, 1.36, 1.0, 0.73)
 _RATIOS_VOITH3 = (5.05, 1.36, 1.0)
+_RATIOS_EV = (2.8, 1.5, 1.0)
+_RATIOS_COASTER = (4.5, 2.5, 1.5, 1.0, 0.75)
+_CURVE_EV = ((300, 1.0), (1000, 1.0), (1800, 1.0), (2400, 0.85), (3000, 0.0))
 
 def _norm(points, peak):
     return tuple((rpm, torque / peak) for rpm, torque in points)
@@ -321,5 +338,162 @@ COACH_METADATA = {
         },
         'transmission': {'id': 'voith4', 'name': 'Voith DIWA - 4 speed automatic',
                          'diff_ratio': 5.13, 'ratios_forward': _RATIOS_VOITH4, 'ratios_reverse': (-4.8,)},
+    },
+    'byd_kmb': {
+        'brand': 'byd', 'model': 'kmb', 'make': 'BYD', 'series': 'K9R/B12A Electric (KMB, AI-source prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 2, 'capacity': 60,
+        'kerb_weights': (4800, 7700), 'cog_height': 1.15, 'livery': 'KMB BYD electric livery',
+        'eye_scs': (0.68, 1.95, -4.45),
+        'engine': {
+            'id': 'ev300', 'name': 'BYD Dual Hub Motor (provisional EV approx)', 'info': ('402 hp (300 kW)', '1600 Nm flat curve (provisional)'),
+            'torque': 1600, 'volume': 0.1, 'rpm_idle': 500, 'rpm_limit': 3000, 'curve': _CURVE_EV,
+        },
+        'transmission': {'id': 'ev_drv', 'name': 'Electric reduction drive (provisional)',
+                         'diff_ratio': 5.5, 'ratios_forward': _RATIOS_EV, 'ratios_reverse': (-2.8,)},
+    },
+    'byd_lwb': {
+        'brand': 'byd', 'model': 'lwb', 'make': 'BYD', 'series': 'K9R/B12A Electric (LWB, AI-source prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 2, 'capacity': 60,
+        'kerb_weights': (4800, 7700), 'cog_height': 1.15, 'livery': 'LWB BYD electric livery',
+        'eye_scs': (0.68, 1.95, -4.45),
+        'engine': {
+            'id': 'ev300', 'name': 'BYD Dual Hub Motor (provisional EV approx)', 'info': ('402 hp (300 kW)', '1600 Nm flat curve (provisional)'),
+            'torque': 1600, 'volume': 0.1, 'rpm_idle': 500, 'rpm_limit': 3000, 'curve': _CURVE_EV,
+        },
+        'transmission': {'id': 'ev_drv', 'name': 'Electric reduction drive (provisional)',
+                         'diff_ratio': 5.5, 'ratios_forward': _RATIOS_EV, 'ratios_reverse': (-2.8,)},
+    },
+    'coaster_s7_gmb': {
+        'brand': 'toyota', 'model': 'coaster7g', 'make': 'Toyota', 'series': 'Coaster Series 7 GMB (19-seat, prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 1, 'capacity': 19,
+        'kerb_weights': (1650, 2040), 'cog_height': 0.9, 'livery': 'Hong Kong Green Minibus Series 7',
+        'eye_scs': (0.58, 1.72, -2.15),
+        'engine': {
+            'id': 'n04c', 'name': 'Hino N04C 4.0L (provisional)', 'info': ('150 hp (110 kW)', '420 Nm at 1400 rpm (provisional)'),
+            'torque': 420, 'volume': 4.0, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'auto5', 'name': '5-speed automatic (provisional)',
+                         'diff_ratio': 4.6, 'ratios_forward': _RATIOS_COASTER, 'ratios_reverse': (-4.5,)},
+    },
+    'coaster_s7_rmb': {
+        'brand': 'toyota', 'model': 'coaster7r', 'make': 'Toyota', 'series': 'Coaster Series 7 RMB (19-seat, prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 1, 'capacity': 19,
+        'kerb_weights': (1650, 2040), 'cog_height': 0.9, 'livery': 'Hong Kong Red Minibus Series 7',
+        'eye_scs': (0.58, 1.72, -2.15),
+        'engine': {
+            'id': 'n04c', 'name': 'Hino N04C 4.0L (provisional)', 'info': ('150 hp (110 kW)', '420 Nm at 1400 rpm (provisional)'),
+            'torque': 420, 'volume': 4.0, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'auto5', 'name': '5-speed automatic (provisional)',
+                         'diff_ratio': 4.6, 'ratios_forward': _RATIOS_COASTER, 'ratios_reverse': (-4.5,)},
+    },
+    'coaster_s6_gmb': {
+        'brand': 'toyota', 'model': 'coaster6g', 'make': 'Toyota', 'series': 'Coaster Series 6 GMB (16-seat, prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 1, 'capacity': 16,
+        'kerb_weights': (1550, 1850), 'cog_height': 0.9, 'livery': 'Hong Kong Green Minibus Series 6',
+        'eye_scs': (0.58, 1.68, -1.85),
+        'engine': {
+            'id': 'n04c', 'name': 'Hino N04C 4.0L (provisional)', 'info': ('150 hp (110 kW)', '420 Nm at 1400 rpm (provisional)'),
+            'torque': 420, 'volume': 4.0, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'auto5', 'name': '5-speed automatic (provisional)',
+                         'diff_ratio': 4.6, 'ratios_forward': _RATIOS_COASTER, 'ratios_reverse': (-4.5,)},
+    },
+    'coaster_s5_gmb': {
+        'brand': 'toyota', 'model': 'coaster5g', 'make': 'Toyota', 'series': 'Coaster Series 5 GMB (16-seat, prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 1, 'capacity': 16,
+        'kerb_weights': (1550, 1850), 'cog_height': 0.9, 'livery': 'Hong Kong Green Minibus Series 5',
+        'eye_scs': (0.58, 1.68, -1.85),
+        'engine': {
+            'id': 'n04c', 'name': 'Hino N04C 4.0L (provisional)', 'info': ('150 hp (110 kW)', '420 Nm at 1400 rpm (provisional)'),
+            'torque': 420, 'volume': 4.0, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'auto5', 'name': '5-speed automatic (provisional)',
+                         'diff_ratio': 4.6, 'ratios_forward': _RATIOS_COASTER, 'ratios_reverse': (-4.5,)},
+    },
+    'coaster_s3_gmb': {
+        'brand': 'toyota', 'model': 'coaster3g', 'make': 'Toyota', 'series': 'Coaster Series 3 GMB (16-seat, prototype)',
+        'dealer': 'man', 'axles': 2, 'drive_axle': 1, 'doors': 1, 'capacity': 16,
+        'kerb_weights': (1500, 1800), 'cog_height': 0.9, 'livery': 'Hong Kong Green Minibus Series 3',
+        'eye_scs': (0.58, 1.68, -1.85),
+        'engine': {
+            'id': 'n04c', 'name': 'Toyota 15B-FTE / 1HZ (provisional)', 'info': ('140 hp (103 kW)', '380 Nm (provisional)'),
+            'torque': 380, 'volume': 4.1, 'rpm_idle': 700, 'rpm_limit': 3000, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'auto5', 'name': '5-speed automatic (provisional)',
+                         'diff_ratio': 4.6, 'ratios_forward': _RATIOS_COASTER, 'ratios_reverse': (-4.5,)},
+    },
+    'lwb_9500': {
+        'brand': 'lwb', 'model': '9500', 'make': 'ADL', 'series': 'Enviro500 MMC 9500 (LWB Airport)',
+        'dealer': 'scania', 'axles': 3, 'drive_axle': 1, 'doors': 3, 'capacity': 78,
+        'kerb_weights': (5000, 6700, 3230), 'cog_height': 1.5, 'livery': 'LWB Airport 9500 livery',
+    },
+    'volvo_v6x111': {
+        'brand': 'volvo', 'model': 'v6x111', 'make': 'Volvo', 'series': 'B8L Wright 12.8M V6X_111',
+        'dealer': 'volvo', 'axles': 3, 'drive_axle': 2, 'doors': 3, 'capacity': 90,
+        'kerb_weights': (5200, 3400, 6900), 'cog_height': 1.5, 'livery': 'KMB V6X_111 12.8M livery',
+        'engine': {
+            'id': 'd8k', 'name': 'Volvo D8K350', 'info': ('350 hp (257 kW)', '1400 Nm at 1200-1600 rpm'),
+            'torque': 1400, 'volume': 7.7, 'rpm_idle': 550, 'rpm_limit': 2650,
+            'curve': _norm(_CURVE_D8K, 1400),
+        },
+        'transmission': {'id': 'ecolife', 'name': 'ZF EcoLife 6AP1600C - 6 speed automatic',
+                         'diff_ratio': 5.73, 'ratios_forward': _RATIOS_ZF6, 'ratios_reverse': (-4.235,)},
+    },
+    'volvo_v6b_lug': {
+        'brand': 'volvo', 'model': 'v6blug', 'make': 'Volvo', 'series': 'B8L Wright Luggage V6B_LUG',
+        'dealer': 'volvo', 'axles': 3, 'drive_axle': 1, 'doors': 3, 'capacity': 78,
+        'kerb_weights': (5200, 6900, 3400), 'cog_height': 1.5, 'livery': 'KMB V6B luggage-rack livery',
+        'engine': {
+            'id': 'd8k', 'name': 'Volvo D8K350', 'info': ('350 hp (257 kW)', '1400 Nm at 1200-1600 rpm'),
+            'torque': 1400, 'volume': 7.7, 'rpm_idle': 550, 'rpm_limit': 2650,
+            'curve': _norm(_CURVE_D8K, 1400),
+        },
+        'transmission': {'id': 'ecolife', 'name': 'ZF EcoLife 6AP1600C - 6 speed automatic',
+                         'diff_ratio': 5.73, 'ratios_forward': _RATIOS_ZF6, 'ratios_reverse': (-4.235,)},
+    },
+    'ctb_9041': {
+        'brand': 'ctb', 'model': '9041', 'make': 'Volvo', 'series': 'Olympian 9041 (Citybus)',
+        'dealer': 'volvo', 'axles': 3, 'drive_axle': 2, 'doors': 2, 'capacity': 78,
+        'kerb_weights': (4800, 3200, 6500), 'cog_height': 1.5, 'livery': 'Citybus Olympian 9041 livery',
+        'engine': {
+            'id': 'd10a245', 'name': 'Volvo D10A-245', 'info': ('245 hp (180 kW)', '1100 Nm at 1100-1500 rpm'),
+            'torque': 1100, 'volume': 9.6, 'rpm_idle': 600, 'rpm_limit': 2300, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'zf4hp', 'name': 'ZF 4HP500 - 4 speed automatic',
+                         'diff_ratio': 5.122, 'ratios_forward': _RATIOS_ZF4, 'ratios_reverse': (-4.84,)},
+    },
+    'adl_ate_voith': {
+        'brand': 'adl', 'model': 'atev', 'make': 'ADL', 'series': 'Enviro500 ATE (Voith DIWA864.3E)',
+        'dealer': 'scania', 'axles': 3, 'drive_axle': 1, 'doors': 3, 'capacity': 80,
+        'kerb_weights': (5200, 7000, 3500), 'cog_height': 1.5, 'livery': 'KMB ATE Voith livery',
+        'engine': {
+            'id': 'isme335', 'name': 'Cummins ISMe335-30', 'info': ('335 hp (246 kW)', '1400 Nm at 1200-1400 rpm'),
+            'torque': 1400, 'volume': 10.8, 'rpm_idle': 650, 'rpm_limit': 2350, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'voith4', 'name': 'Voith DIWA864.3E - 4 speed automatic',
+                         'diff_ratio': 5.38, 'ratios_forward': _RATIOS_VOITH4, 'ratios_reverse': (-4.8,)},
+    },
+    'nwst_26': {
+        'brand': 'nwst', 'model': '26', 'make': 'ADL', 'series': 'Enviro500 26 (NWFB/CTB)',
+        'dealer': 'scania', 'axles': 3, 'drive_axle': 1, 'doors': 3, 'capacity': 80,
+        'kerb_weights': (5200, 7000, 3510), 'cog_height': 1.5, 'livery': 'NWST 26 livery',
+        'engine': {
+            'id': 'isl89', 'name': 'Cummins ISL8.9E5 340B', 'info': ('340 hp (250 kW)', '1500 Nm at 1200-1400 rpm'),
+            'torque': 1500, 'volume': 8.9, 'rpm_idle': 650, 'rpm_limit': 2350, 'curve': _CURVE_ISL,
+        },
+        'transmission': {'id': 'ecomat6', 'name': 'ZF 6-speed automatic',
+                         'diff_ratio': 5.723, 'ratios_forward': _RATIOS_ECOMAT6, 'ratios_reverse': (-4.235,)},
+    },
+    'volvo_avbwl1': {
+        'brand': 'volvo', 'model': 'avbwl1', 'make': 'Volvo', 'series': 'B9TL Wright AVBWL1',
+        'dealer': 'volvo', 'axles': 3, 'drive_axle': 1, 'doors': 3, 'capacity': 78,
+        'kerb_weights': (5000, 6400, 3400), 'cog_height': 1.5, 'livery': 'KMB AVBWL1 livery',
+        'engine': {
+            'id': 'd9b310', 'name': 'Volvo D9B-310', 'info': ('310 hp (228 kW)', '1300 Nm at 1200-1500 rpm'),
+            'torque': 1300, 'volume': 9.4, 'rpm_idle': 600, 'rpm_limit': 2350, 'curve': _CURVE_GENERIC,
+        },
+        'transmission': {'id': 'zf6ap', 'name': 'ZF EcoLife 6AP1403B - 6 speed automatic',
+                         'diff_ratio': 5.73, 'ratios_forward': _RATIOS_ZF6, 'ratios_reverse': (-4.235,)},
     },
 }

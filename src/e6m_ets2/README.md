@@ -1,18 +1,17 @@
 # Local KMB bus conversions for ETS2
 
-Version 0.5.0 targets ETS2 1.62.3.3 and packages **26 distinct Hong Kong Coach Mode
-models** across Scania (13), Volvo (8) and MAN (5) dealers, covering all 15 installed
-drivable Hong Kong OMSI 2 bus packages (modern and retired double-deckers, 11.3 m /
-12.0 m / 12.8 m variants, LWB Airport series, NWFB/CTB variants, and single-deckers).
-The converter now detects wheel meshes from `Wheel_Rotation_` / `wh*` tags, supports
-combined dual-side rear wheel meshes, distinguishes mid- vs rear-axle drive layouts,
-snaps left/right axle locators symmetrically, skips `invisible*.o3d` / underground
-helper envelopes, splits pieces above 60,000 vertices for SCS PMG limits, and packs
-with `compresslevel=1`. Missing source textures (1–2 on a few buses) fall back to
-placeholders, and some engine/mass values are marked provisional. Dealer preview,
-purchasing and driving await in-game testing. See the [Hong Kong fleet list](HK_FLEET.md)
-for the complete 26-bus table and remaining unconvertible types (AI-only BYD,
-model-only Toyota Coaster, and uninstalled real-life families).
+Version 0.6.0 targets ETS2 1.62.3.3 and packages **40 distinct Hong Kong Coach Mode
+models** across Scania (16), Volvo (12) and MAN (12) dealers, covering all 15 installed
+drivable Hong Kong OMSI 2 bus packages plus prototype conversions of `AI_KMB_BYD`
+electric buses (2) and `Toyota_Coaster` public light buses (5: Series 7 GMB/RMB and
+Series 6/5/3 GMB). The converter supports `.cfg`-only models, provisional `eye_scs`
+cockpit fallbacks for AI/model-only sources, `Wheel_Rotation_` / `wh*` wheel detection,
+combined dual-side rear wheel meshes, mid- vs rear-axle drive detection, symmetric axle
+snapping, `*_shadow*.o3d` / `invisible*.o3d` exclusion, piece splitting above 60,000
+vertices, and `compresslevel=1` packing. Preflight passed (`18,453` files, `5,060` DDS
+textures, `0` errors); dealer preview, purchasing and driving await in-game testing.
+See the [Hong Kong fleet list](HK_FLEET.md) for all 40 models and the next companion
+pack of 34 AI-source Hong Kong legends.
 
 ## Crash investigation
 
