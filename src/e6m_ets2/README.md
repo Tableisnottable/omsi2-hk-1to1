@@ -23,11 +23,14 @@ in an isolated ETS2 test profile.
 
 ## Crash investigation
 
-The November 22, 2026 log reaches profile `trucksmp` without an E6M crash. It
-scans the package in Mod Manager, but does not record the E6M mod becoming active.
-It also warns that `bus` is an unknown package category, so version 0.2.2 removes
-that category while retaining the native Coach Mode dealer definitions. The
-separate crash file is from March 23, 2025 on ETS2 1.53.3.21, not this test.
+The November 22 and December 12, 2026 logs reach profile `trucksmp` cleanly
+without an E6M/HK bus crash (0 `<ERROR>` lines). They scan mods in the game
+home, but do not record the HK Coach Mode packs becoming active.
+`game.log.txt` previously warned that `bus` was an unknown package category, so
+version 0.2.2 removed that category while retaining the native Coach Mode dealer
+definitions. The append-only `game.crash.txt` starts on March 23, 2025 (ETS2
+1.53.3.21) and its most recent entries are from November 14, 2026 (`1.62.3.3s`),
+with no newer crashes since.
 
 A crash was reported on 0.3.1. The available logs predate that build, so the
 current cause remains unconfirmed. The isolated test below writes a separate

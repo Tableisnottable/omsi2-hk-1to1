@@ -1,9 +1,9 @@
-"""Build, compile, package, validate, and optionally install the companion HK Legends pack.
+"""Build, compile, package, validate, and optionally install companion HK bus packs.
 
-Keeps all 34 lightweight AI-source Hong Kong buses (Enviro400, Enviro500 Hybrid,
-E6X/UE6X 12.8M, Cityflyer 800X, Dennis Trident ALX500/Duple Metsec, Volgren,
-MAN 24.310, Volvo Olympian 3AV/S3V/4XX/5XX/6XX/VA, etc.) in a separate SCS archive
-so the main 40-bus pack (ADL_E6M_ETS2_Test_v0.1.scs) stays clean and unmodified.
+Supports both `HK_Legends_ETS2_v0.1.scs` (101 AI-source, Coaster, and heritage HK
+buses) and `--pack variants` for `HK_Variants_ETS2_v0.1.scs` (22 extra door,
+livery, and sub-variant models) while keeping the main 40-bus pack
+(`ADL_E6M_ETS2_Test_v0.1.scs`) clean and unmodified.
 """
 from __future__ import annotations
 

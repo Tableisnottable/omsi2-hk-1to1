@@ -1,8 +1,8 @@
-"""Companion Hong Kong Legends pack (34 lightweight AI-source HK bus models).
+"""Companion Hong Kong Legends pack (101 AI-source, Coaster, and heritage HK bus models).
 
 Kept in a separate SCS mod archive (HK_Legends_ETS2_v0.1.scs) so the main
-40-bus pack remains untouched and both mods can be enabled independently or
-together in ETS2 Coach Mode.
+40-bus pack and HK Variants pack stay separate and all three mods can be enabled
+independently or together in ETS2 Coach Mode.
 """
 
 LEGENDS_VERSION = '0.3.0'

@@ -1,4 +1,4 @@
-"""Audit both installed Hong Kong ETS2 Coach Mode packs together."""
+"""Audit all three installed Hong Kong ETS2 Coach Mode packs together."""
 from __future__ import annotations
 
 import hashlib
