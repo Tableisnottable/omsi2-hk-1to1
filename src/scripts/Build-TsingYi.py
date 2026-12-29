@@ -124,8 +124,13 @@ class Source(osmium.SimpleHandler):
     def node(self, node):
         if not node.location.valid() or not self.selection.contains(node.lat, node.lon):
             return
-        if node.tags.get('highway') == 'bus_stop':
-            self.stops[node.id] = {'osm_id':node.id, 'lat':node.lat, 'lon':node.lon, 'tags':dict(node.tags)}
+        tags = node.tags
+        is_bus_stop = tags.get('highway') == 'bus_stop'
+        is_pt_stop = (self.full and tags.get('public_transport') in ('platform', 'stop_position')
+                      and tags.get('bus') == 'yes')
+        if is_bus_stop or is_pt_stop:
+            self.stops[node.id] = {'osm_id':node.id, 'lat':node.lat, 'lon':node.lon,
+                                   'tags':dict(tags), 'primary_stop':is_bus_stop}
 
     def way(self, way):
         tags = dict(way.tags)
@@ -276,6 +281,7 @@ def main():
                         help='Build a separate region within the cached DEM tile')
     parser.add_argument('--region',help='Regional map suffix, using ASCII letters, digits and underscores')
     parser.add_argument('--full-hk',action='store_true',help='Build one Hong Kong-wide map from the administrative boundary and both Skadi tiles')
+    parser.add_argument('--with-tunnels',action='store_true',help='Restore coordinate-matched tunnel=yes bores (land & subsea) inside --full-hk')
     parser.add_argument('--asphalt-material',type=Path,help='Folder with asphalt.bmp, asphalt_normal_gl.png and asphalt_rough.png')
     args=parser.parse_args()
     root=args.root.resolve(); inputs=(args.inputs or root/'work'/'tsingyi-inputs').resolve()
@@ -407,7 +413,9 @@ def main():
     graph=defaultdict(list); initial={}; bridge_nodes=set()
     for way in source.roads:
         tags=way['tags']
-        if tags.get('tunnel') not in (None,'no'): continue
+        tunnel_val = tags.get('tunnel')
+        if tunnel_val not in (None, 'no') and not (full and tunnel_val in ('building_passage', 'covered')):
+            continue
         if tags.get('access') in ('no','private') and tags.get('bus') not in ('yes','designated'): continue
         is_bridge=tags.get('bridge') not in (None,'no')
         for (ax,ay),(bx,by) in zip(way['points'],way['points'][1:]):
@@ -468,18 +476,21 @@ def main():
         profiles[name]=profile
         segments=[]
         is_bridge=tags.get('bridge') not in (None,'no')
-        is_tunnel=tags.get('tunnel') not in (None,'no')
-        if is_tunnel:
+        tunnel_val=tags.get('tunnel')
+        is_tunnel=tunnel_val not in (None,'no')
+        is_passage=full and tunnel_val in ('building_passage','covered')
+        if is_tunnel and not is_passage:
             tunnel_count+=1
-            # No open cut or tunnel portals are authored in this foundation.
-            # Retain its alignment in the review data, not as a road buried in terrain.
+            # True enclosed tunnel=yes bores are handled by build_tunnels.py with
+            # coordinate-matched dipped profiles, linings, and seabed checks.
             diagnostics.append({'osm_way':way['id'],'issue':'tunnel_not_generated','name':tags.get('name:en',tags.get('name',''))})
             continue
         # Bridge decks need surveyed profiles. An estimated level is explicitly
         # recorded; it cannot be mistaken for DEM-derived bridge geometry.
+        min_piece = 0.025 if full else 0.15
         for original_a,original_b in zip(pts,pts[1:]):
             selected=selected_segment(original_a,original_b,is_bridge)
-            if selected is None or math.dist(*selected)<.15:
+            if selected is None or math.dist(*selected)<min_piece:
                 continue
             (ax,ay),(bx,by)=selected
             za=road_heights[tuple(round(v,6) for v in original_a)]
@@ -491,16 +502,16 @@ def main():
                     seg=geometry.clip_segment((ax-tx*TILE,ay-ty*TILE),(bx-tx*TILE,by-ty*TILE),0.,TILE)
                     if seg is None: continue
                     (x0,y0),(x1,y1)=seg; length=math.hypot(x1-x0,y1-y0)
-                    if length<.15: continue
+                    if length<min_piece: continue
                     gx,gy=tx*TILE+x0,ty*TILE+y0
                     t0=math.dist((gx,gy),original_a)/original_length
                     t1=math.dist((tx*TILE+x1,ty*TILE+y1),original_a)/original_length
                     z0=za+(zb-za)*t0; z1=za+(zb-za)*t1
                     road={'id':nextid,'prev':0,'next':0,'file':f'Splines\\{asset}\\{name}',
                           'x':x0,'y':y0,'z':z0,'heading':math.degrees(math.atan2(x1-x0,y1-y0))%360,
-                          'length':length,'grade':(z1-z0)/length*100,'tile':(tx,ty),'end':(tx*TILE+x1,ty*TILE+y1),
+                          'length':length,'grade':max(-8.5,min(8.5,(z1-z0)/length*100)) if full else (z1-z0)/length*100,'tile':(tx,ty),'end':(tx*TILE+x1,ty*TILE+y1),
                           'start':(gx,gy),'osm_way':way['id'],'name':tags.get('name:en',tags.get('name','')),
-                          'bridge':is_bridge,'width':width,'z1':z1}
+                          'bridge':is_bridge,'passage':is_passage,'width':width,'z1':z1}
                     nextid+=1
                     _,tile=tile_for(gx+(x1-x0)/2,gy+(y1-y0)/2)
                     tile['roads'].append(road); pieces.append((t0,road)); road_segments.append(road)
@@ -516,7 +527,20 @@ def main():
             diagnostics.append({'osm_way':way['id'],'issue':'bridge_height_estimated','name':tags.get('name:en',tags.get('name',''))})
     for name,profile in profiles.items():
         spline_file(splines/name,*profile)
-    print(f'Roads: {len(road_segments)} segments from {len(retained_ways)} ways',flush=True)
+    # Compute texture offset phase in memory (avoids re-reading 17k UTF-16 tiles later).
+    by_road_id = {r['id']: r for r in road_segments}
+    for r in road_segments:
+        if r['prev']:
+            continue
+        phase = 0.0
+        cur = r
+        while cur:
+            cur['texture_offset'] = phase
+            phase += cur['length']
+            nxt = cur['next']
+            cur = by_road_id.get(nxt) if nxt else None
+    passage_ways = len({r['osm_way'] for r in road_segments if r.get('passage')})
+    print(f'Roads: {len(road_segments)} segments from {len(retained_ways)} ways (passages: {passage_ways} ways)',flush=True)
     if not road_segments: raise RuntimeError('No roads generated')
     # Fit terrain to each ground-level carriageway, fading over a 4 m verge.
     # Leave land/seabed below bridges at its original elevation.
@@ -580,6 +604,17 @@ def main():
             filename=f'buildings_{key[0]}_{key[1]}.sco'; text(objects/filename,sco)
             object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{filename}')
             tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
+    cleared_passage_podiums = 0
+    if full and passage_ways:
+        from build_tunnels import clear_overlapping_podiums
+        passage_roads = [
+            dict(a=(*r['start'], r['z']), b=(*r['end'], r['z1']),
+                 dx=math.sin(math.radians(r['heading'])), dy=math.cos(math.radians(r['heading'])),
+                 grade=r['grade']/100, left=-r['width']/2, right=r['width']/2)
+            for r in road_segments if r.get('passage')
+        ]
+        cleared_passage_podiums = len(clear_overlapping_podiums(objects, passage_roads, text))
+        print(f'Cleared {cleared_passage_podiums} building podiums over {passage_ways} building_passage ways', flush=True)
 
     # A visible custom pole is also a native bus-stop object. Use English names
     # in legacy ANSI TTData; preserve original Chinese names in UTF-8 source data.
@@ -590,17 +625,31 @@ def main():
     mesh(models/'bus_stop.x',verts,[(a,c,b) for a,b,c in tris])
     text(objects/'bus_stop.sco',['[friendlyname]',f'{label} Bus Stop','[groups]',2,'Hong Kong',label,
                             '[absheight]','[busstop]','[mesh]','model\\bus_stop.x'])
-    stop_records=[]; stop_ids={}
+    stop_records=[]; stop_ids={}; primary_grid=defaultdict(list); pt_added=0
+    for sid,stop in sorted(source.stops.items()):
+        if not stop.get('primary_stop', True):
+            continue
+        px,py=project(stop['lat'],stop['lon'])
+        primary_grid[(math.floor(px/20),math.floor(py/20))].append((px,py))
     for sid,stop in sorted(source.stops.items()):
         x,y=project(stop['lat'],stop['lon'])
         if full and not dem.inside(x,y): continue
         if not on_land(x,y): continue
+        if not stop.get('primary_stop', True):
+            gx,gy=math.floor(x/20),math.floor(y/20)
+            if any(math.hypot(x-px,y-py) <= 6.0 for dx in (-1,0,1) for dy in (-1,0,1)
+                   for px,py in primary_grid.get((gx+dx,gy+dy),())):
+                continue
+            pt_added+=1
+            primary_grid[(gx,gy)].append((x,y))
         name=stop['tags'].get('name:en') or stop['tags'].get('ref') or f'{label} stop {sid}'
         name=name.encode('ascii','replace').decode()
         surface=road_surface(x,y)
         z=surface[2] if surface else terrain_height(x,y)
         oid,key=object_at(x,y,z,f'Sceneryobjects\\{asset}\\bus_stop.sco',[name,'30','0','0'])
         stop_ids[sid]=oid; stop_records.append({**stop,'name':name,'object_id':oid,'tile':key})
+    if full and pt_added:
+        print(f'Recovered {pt_added} additional public_transport bus stops (deduped 6m)', flush=True)
 
     # Place spawn points on actual road centre lines near useful local landmarks.
     # Full vehicle-width clearance remains an editor/in-game check.
@@ -662,7 +711,8 @@ def main():
             # offset, not delta-height. Height comes from the two grade fields.
             lines+=['[spline]',0,r['file'],r['id'],r['prev'],r['next'],
                     f"{r['x']:.6f}",f"{r['z']:.6f}",f"{r['y']:.6f}",f"{r['heading']:.6f}",
-                    f"{r['length']:.6f}",0,f"{r['grade']:.6f}",f"{r['grade']:.6f}",0,0,0,0,0,'']
+                    f"{r['length']:.6f}",0,f"{r['grade']:.6f}",f"{r['grade']:.6f}",0,0,0,0,
+                    f"{r.get('texture_offset',0.):.6f}",'']
         for o in tile['objects']:
             lines+=['[object]',0,o['file'],o['id'],f"{o['x']:.5f}",f"{o['y']:.5f}",f"{o['z']:.5f}",
                     f"{o['heading']:.6f}",0,0,len(o['labels']),*o['labels'],'']
@@ -735,9 +785,14 @@ def main():
             'Land, occupied tiles and coastal padding are generated; distant open water is omitted',
             'Terrain road-contact caps applied without the regional verge blend',
         ]
+        manifest['building_passage_ways']=passage_ways
+        manifest['cleared_passage_podiums']=cleared_passage_podiums
+        manifest['recovered_pt_stops']=pt_added
         from hong_kong_visuals import upgrade
         print('Applying shared Hong Kong road and streetscape materials ...',flush=True)
-        manifest['visual_assets'] = upgrade(stage, mesh, geometry.building_box_mesh)
+        manifest['visual_assets'] = upgrade(stage, mesh, geometry.building_box_mesh,
+                                            skip_offsets=True, used_profiles=set(profiles),
+                                            road_segments=road_segments)
         if args.asphalt_material and (args.asphalt_material/'material-manifest.json').is_file():
             shutil.copyfile(args.asphalt_material/'material-manifest.json', mapdir/'asphalt-material-source.json')
     elif regional:
@@ -756,6 +811,10 @@ def main():
         timetable_module=importlib.util.module_from_spec(timetable_spec)
         timetable_spec.loader.exec_module(timetable_module)
         timetable_module.generate(stage)
+    if full and args.with_tunnels:
+        from build_tunnels import restore_tunnels
+        print('Restoring coordinate-matched tunnels (land & subsea) ...',flush=True)
+        restore_tunnels(stage, source_path, skip_repair=True)
     road_spec=importlib.util.spec_from_file_location('tsingyi_road_contact',Path(__file__).with_name('Repair-TsingYi-Roads.py'))
     road_module=importlib.util.module_from_spec(road_spec)
     road_spec.loader.exec_module(road_module)

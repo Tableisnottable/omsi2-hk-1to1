@@ -184,17 +184,24 @@ def bus_stop_assets(objects, mesh, box):
     mesh(objects / "model" / "bus_stop.x", vertices, triangles, "bus_stop_detail.bmp")
 
 
-def upgrade(root, mesh, box):
+def upgrade(root, mesh, box, *, skip_offsets=False, used_profiles=None, road_segments=None):
     map_dir, splines, objects = (root / folder / "HK_Full" for folder in CATEGORIES)
-    roads = road_texture_offsets(map_dir)
-    marked = road_textures(splines, {road[3] for road in roads.values()})
+    if skip_offsets:
+        profile_names = set(used_profiles or ())
+        marked = road_textures(splines, profile_names)
+        segments_by_profile = Counter(road["file"].rsplit("\\", 1)[-1] for road in (road_segments or ()))
+        total_segments = len(road_segments or ())
+    else:
+        roads = road_texture_offsets(map_dir)
+        marked = road_textures(splines, {road[3] for road in roads.values()})
+        segments_by_profile = Counter(road[3] for road in roads.values())
+        total_segments = len(roads)
     facade_textures(objects / "texture")
     bus_stop_assets(objects, mesh, box)
-    segments_by_profile = Counter(road[3] for road in roads.values())
     return {
         "marked_profiles": len(marked),
         "marked_road_segments": sum(segments_by_profile[p] for p in marked),
-        "texture_phase_segments": len(roads),
+        "texture_phase_segments": total_segments,
         "facade_materials": 4,
         "bus_stop_model": "bus_stop_detail.bmp",
         "marking_source": "Generated lane dividers from spline lane counts; exact traffic markings require survey",

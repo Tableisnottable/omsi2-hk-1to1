@@ -195,7 +195,7 @@ def connect(left, right, options, targets, lanes, adj):
         prev[li] = None
         heapq.heappush(queue, (cost, cost, li))
     bound = min(t[0] for t in options.values()) + cap + 300
-    while queue and len(costs) < 9000:
+    while queue and len(costs) < 60000:
         estimate, cost, li = heapq.heappop(queue)
         if estimate > bound:
             break

@@ -15,6 +15,11 @@ FLEETS = {
     'NLB': ['AI_NLB_DENNIS_FL/AI_NLB_E400_FL.bus'],
     'MTR': ['AI_KMB_Enviro500/MTR_1.bus', 'AI_KMB_Enviro500/MTR_2.bus'],
     'GMB': ['Toyota_Coaster_Series7_HK/Van_Green_Series7_.ovh'],
+    'PI': ['Toyota_Coaster_Series7_HK/Van_Blank_Series7_.ovh'],
+    'KMB+CTB': ['AI_KMB_Volvo_V6B/V6B.bus', 'AI_CTB_DENNIS/63XX.bus',
+                'AI_KMB_Volvo_AVBWU_Red/AVBWU_Hanover_Orange.bus', 'AI_CTB_DENNIS/83XX_AI.bus'],
+    'LWB+CTB': ['AI_KMB_Volvo_B8L/Wright_UV6X_AI.bus', 'AI_CTB_DENNIS/63XX.bus',
+                'AI_KMB_Volvo_B8L/MCV_UV6X.bus', 'AI_CTB_DENNIS/83XX_AI.bus'],
 }
 TRAFFIC = {
     'Toyota_Crown/ai_Toyota_Crown_urban.ovh': 20,
@@ -65,9 +70,9 @@ def configure(folder, game):
         for i,t in enumerate(lines):
             if t != '[newtour]':
                 continue
-            if lines[i+2] not in ('HK_Full_TD','HK_'+vehicle):
+            if lines[i+2] not in ('HK_Full_TD', 'HK_' + vehicle.replace('+', '_')):
                 raise ValueError(f'Unknown depot in {path}')
-            lines[i+2] = 'HK_'+vehicle
+            lines[i+2] = 'HK_' + vehicle.replace('+', '_')
             for day in range(8):
                 counts[vehicle][day] += (int(lines[i+3]) >> day) & 1
         pending[path] = lines
@@ -76,7 +81,8 @@ def configure(folder, game):
     ai += ['[end]','']
     number = 0
     for operator, days in sorted(counts.items()):
-        ai += ['[aigroup_depot]','HK_'+operator,'HK_Full_TD','']
+        group = 'HK_' + operator.replace('+', '_')
+        ai += ['[aigroup_depot]', group, 'HK_Full_TD', '']
         models = FLEETS[operator]
         for i,model in enumerate(models):
             ai += ['[aigroup_depot_typgroup_2]',validate(game,model)]
