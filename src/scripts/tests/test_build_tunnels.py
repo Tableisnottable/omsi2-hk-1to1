@@ -47,6 +47,39 @@ class BuildTunnelsTests(unittest.TestCase):
         self.assertEqual(parts[-1][1], (901.0, 901.0))
         self.assertAlmostEqual(sum(math.dist(a, b) for a, b, _ in parts), math.dist((10, 10), (901, 901)))
 
+    def test_lipschitz_profile_recovers_coastal_bore_above_water(self):
+        # Mimics HZMB Scenic Hill style coastal underpass dipping to ~0.4 m (< 1.0 m, >= 0.25 m).
+        constraints = [(522.3, 6.49), (560.0, 8.2)]
+        knots = bt.solve_vertical_profile(1101.2, 8.5, 15.2, constraints)
+        self.assertIsNotNone(knots)
+        for d, oz in constraints:
+            self.assertGreaterEqual(oz - bt.eval_profile(knots, d), bt.MIN_ROAD_CLEARANCE - 1e-6)
+        for (_, z) in knots:
+            self.assertGreaterEqual(z, bt.MIN_LAND_PROFILE_Z - 1e-6)
+        for (d0, z0), (d1, z1) in zip(knots, knots[1:]):
+            self.assertLessEqual(abs((z1 - z0) / (d1 - d0)), bt.HARD_GRADE_CAP + 1e-6)
+
+    def test_lipschitz_profile_handles_steep_ramp_within_hard_cap(self):
+        knots = bt.solve_vertical_profile(223.2, 37.9, 53.7, [])
+        self.assertEqual(knots, [(0.0, 37.9), (223.2, 53.7)])
+        self.assertIsNone(bt.solve_vertical_profile(223.2, 37.9, 53.7, [], allow_hard_grade=False))
+
+    def test_lipschitz_profile_rejects_subsea_land_dip_and_portal_conflict(self):
+        # Dipping below 0.25 m would expose the -0.4 m water plane in open-cut terrain.
+        self.assertIsNone(bt.solve_vertical_profile(636.7, 11.1, 3.0, [(465.6, 2.85)]))
+        # Crossing directly at portal cannot be cleared safely.
+        self.assertIsNone(bt.solve_vertical_profile(200.0, 10.0, 10.0, [(2.0, 12.0)]))
+
+    def test_lipschitz_profile_smooths_close_crossings_without_cliffs(self):
+        # Greedy isolated bucket knots fail here; the exact Lipschitz envelope succeeds smoothly.
+        constraints = [(180.0, 13.0), (200.0, 18.0), (240.0, 14.0), (400.0, 12.0)]
+        knots = bt.solve_vertical_profile(600.0, 16.0, 16.0, constraints)
+        self.assertIsNotNone(knots)
+        for d, oz in constraints:
+            self.assertGreaterEqual(oz - bt.eval_profile(knots, d), bt.MIN_ROAD_CLEARANCE - 1e-6)
+        for (d0, z0), (d1, z1) in zip(knots, knots[1:]):
+            self.assertLessEqual(abs((z1 - z0) / (d1 - d0)), bt.DEFAULT_MAX_GRADE + 1e-6)
+
 
 if __name__ == '__main__':
     unittest.main()

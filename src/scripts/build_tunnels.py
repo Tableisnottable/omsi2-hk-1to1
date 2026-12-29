@@ -35,6 +35,7 @@ SHELL_HEIGHT = 5.88
 SHELL_MARGIN = 0.38
 DEFAULT_MAX_GRADE = 0.065
 HARD_GRADE_CAP = 0.085
+MIN_LAND_PROFILE_Z = 0.25  # Keeps 0.25 m terrain cut at >= 0.0 m (above WATER_Z = -0.4 m)
 LANE_PROFILES = {
     '1': r'Splines\HK_Full\road_3.8_1_1_1.sli',
     '2': r'Splines\HK_Full\road_7.0_2_2_1.sli',
@@ -103,12 +104,61 @@ def eval_profile(knots, d):
     return knots[-1][1]
 
 
+def _solve_lipschitz_profile(total_len, za, zb, constraints, clearance, max_grade, min_z):
+    """Exact feasible piecewise-linear upper envelope for |z'(d)| <= max_grade."""
+    if abs(zb - za) > max_grade * total_len:
+        return None
+    pts = [(0.0, za)] + [(d, oz - clearance) for d, oz in constraints] + [(total_len, zb)]
+
+    def upper(d):
+        return min(val + max_grade * abs(d - pd) for pd, val in pts)
+
+    if upper(0.0) < za - 1e-6 or upper(total_len) < zb - 1e-6:
+        return None
+
+    ds = sorted({0.0, total_len} | {d for d, _ in constraints if 0.0 < d < total_len})
+    raw = []
+    for d in ds:
+        u = upper(d)
+        lo = max(za - max_grade * d, zb - max_grade * (total_len - d), min_z)
+        if u < lo - 1e-6:
+            return None
+        raw.append((d, u))
+
+    # Clamp tiny floating-point overshoot at endpoints.
+    raw[0] = (0.0, za)
+    raw[-1] = (total_len, zb)
+
+    # Prune unnecessary interior knots while keeping every constraint satisfied.
+    pruned = [raw[0]]
+    i = 0
+    while i < len(raw) - 1:
+        best = i + 1
+        d0, z0 = raw[i]
+        for j in range(len(raw) - 1, i + 1, -1):
+            d1, z1 = raw[j]
+            if d1 <= d0:
+                continue
+            if abs((z1 - z0) / (d1 - d0)) > max_grade + 1e-9:
+                continue
+            if all(
+                raw[m][1] >= (z0 + (z1 - z0) * ((raw[m][0] - d0) / (d1 - d0))) - 1e-6
+                for m in range(i + 1, j)
+            ):
+                best = j
+                break
+        pruned.append(raw[best])
+        i = best
+    return pruned
+
+
 def solve_vertical_profile(total_len, za, zb, constraints, *, is_subsea=False,
-                           max_grade=DEFAULT_MAX_GRADE, subsea_z=-12.0):
+                           max_grade=DEFAULT_MAX_GRADE, subsea_z=-12.0,
+                           min_land_z=MIN_LAND_PROFILE_Z, allow_hard_grade=True):
     """Return piecewise-linear knots [(d, z), ...] clearing constraints >= 6.1 m.
 
     ``constraints`` is a list of ``(dist_m, overhead_road_z)`` tuples along the
-    bore. Returns ``None`` if no feasible profile exists within ``max_grade``.
+    bore. Returns ``None`` if no feasible profile exists within allowed grades.
     """
     if total_len <= 0.1:
         return None
@@ -131,38 +181,29 @@ def solve_vertical_profile(total_len, za, zb, constraints, *, is_subsea=False,
                     return knots
         return None
 
-    knots = [(0.0, za), (total_len, zb)]
-    if abs((zb - za) / total_len) > max_grade:
-        return None
-    if not constraints:
-        return knots
+    straight = [(0.0, za), (total_len, zb)]
+    straight_grade = abs((zb - za) / total_len)
+    if straight_grade <= max_grade and all(
+        oz - eval_profile(straight, d) >= MIN_ROAD_CLEARANCE for d, oz in constraints
+    ):
+        return straight
 
-    # Check straight grade first; only depress interior knots where needed.
-    for _ in range(16):
-        violators = [(d, oz) for d, oz in constraints
-                     if oz - eval_profile(knots, d) < MIN_ROAD_CLEARANCE]
-        if not violators:
-            return knots
-        # Cluster close crossings into 40 m buckets and pick the lowest ceiling per bucket.
-        buckets = {}
-        for d, oz in violators:
-            if d <= 5.0 or d >= total_len - 5.0:
-                return None  # Portal-edge conflict cannot be solved by dipping interior
-            b = round(d / 40.0)
-            req_z = oz - TARGET_UNDERPASS_CLEARANCE
-            if b not in buckets or req_z < buckets[b][1]:
-                buckets[b] = (d, req_z)
-        merged = {round(d, 1): z for d, z in knots[1:-1]}
-        for d, req_z in buckets.values():
-            key = round(d, 1)
-            merged[key] = min(merged.get(key, req_z), req_z)
-        knots = [(0.0, za)] + sorted(merged.items()) + [(total_len, zb)]
-        # Enforce non-negative feasible slopes (no subsea dip for land bores)
-        if any(z < 1.0 for _, z in knots[1:-1]):
-            return None
-        if any(d1 <= d0 or abs((z1 - z0) / (d1 - d0)) > max_grade
-               for (d0, z0), (d1, z1) in zip(knots, knots[1:])):
-            return None
+    grades = [max_grade]
+    if allow_hard_grade and HARD_GRADE_CAP > max_grade:
+        grades.append(HARD_GRADE_CAP)
+
+    # Prefer gentle grade & generous 7.5 m clearance; fall back safely to 8.5% / 6.1 m.
+    for grade in grades:
+        if straight_grade <= grade and all(
+            oz - eval_profile(straight, d) >= MIN_ROAD_CLEARANCE for d, oz in constraints
+        ):
+            return straight
+        for clearance in (TARGET_UNDERPASS_CLEARANCE, MIN_ROAD_CLEARANCE):
+            knots = _solve_lipschitz_profile(
+                total_len, za, zb, constraints, clearance, grade, min_land_z
+            )
+            if knots is not None:
+                return knots
     return None
 
 
