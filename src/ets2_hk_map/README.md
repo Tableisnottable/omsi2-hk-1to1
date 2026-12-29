@@ -4,14 +4,14 @@ Generates a standalone **1:1 scale** (`NormalScale = 1`, `CityScale = 1`), left-
 
 ## Current v0.3 Golden Slice Scope & Status (`hk_tsingyi`)
 
-- **Generated, round-trip verified & BFS-checked** (`HK_TsingYi_ETS2_Map_v0.3.scs`, `3.96 MB`, uncompressed ZIP `.scs`, via `GoldenSliceBuilder.cs`):
+- **Generated, round-trip verified & BFS-checked** (`HK_TsingYi_ETS2_Map_v0.3.scs`, `3.96 MB`, `v0.3.1`, uncompressed ZIP `.scs`, via `GoldenSliceBuilder.cs`):
   - **`624` compatible degree-2 OSM chains merged** (`1,420` → `796` continuous drivable chains; `0` skipped) and **`3,175` ground nodes smoothed** (damps Skadi high-rise radar spikes)
-  - `5,020` road segments / `5,964` nodes across `4` ETS2 sectors (`20` sector files), `103` merged bridge chains
+  - `5,024` road segments / `5,967` nodes across `4` ETS2 sectors (`20` sector files), `103` merged bridge chains
   - **`13` ground two-way OSM T-junctions** matched to stock `prefab.273` (`r1_x_r1_t_narrow_tmpl`, `shoulder_a` / `def_dk`, `LeftHandTraffic = true`), with `16` two-way chains oriented so **`37/39` arms are wired node-UID-to-node-UID** (`2` skipped where both ends of one chain face opposing double-ended prefab polarity)
-  - **`5/5` BFS-verified connected Tsing Yi Hub spine** (`y = 26.56 m`, linked node-UID-to-node-UID via `Prefab.AppendRoad()` + `Attach()`):
+  - **`5/5` BFS-verified connected Tsing Yi Hub spine snapped onto OSM** (`y = 26.56 m`, linked node-UID-to-node-UID via `Prefab.AppendRoad()` + `Attach()` and merged onto the largest ground two-way OSM component within `650 m`: **`566.7 m` connector, `26` reachable road segments verified after `Map.Open()`**):
     - Player garage (`prefab.43002`, linked to `city.tsingyi`, includes fuel pump & buy point)
     - Bus station (`prefab.1bus`, `BusStation` spawn linked to `city.tsingyi`)
-    - Scania (`prefab.dealer16`), Volvo (`prefab.dealer20`), and MAN (`prefab.dealer12`) dealers covering all 40 `0.6.0` Hong Kong buses (and 163 across all three packs)
+    - Scania (`prefab.dealer16`), Volvo (`prefab.dealer20`), and MAN (`prefab.dealer12`) dealers covering all 40 `0.7.0` Hong Kong buses (and 163 across all three packs)
   - **Calm harbour sea plane (`y = 0.0 m`, `terrain_mat.wtr_tran_15`) + dark seabed (`y = -2.5 m`, `"0"`)**: `64 + 64` `BezierPatch` tiles (`800 m × 800 m`)
   - All `road_look` tokens (`ger16`, `ger13`, `ger5`, `ger2`, `ger14`, `ger11`, `ger9`, `ger7`, `ger1`) plus real `Variant` / `Look` / `Material = "0"` / `ViewDistance = 950` defaults verified directly against installed ETS2 `1.62.4.2` `def.scs` and `base_map.scs` sectors (`inspect-sample`)
   - Custom country definition `country.data.hongkong` (`country_id: 200`, `leftside_traffic: true`, `time_zone: 480` HKT) and city area `city.tsingyi`
@@ -19,7 +19,7 @@ Generates a standalone **1:1 scale** (`NormalScale = 1`, `CityScale = 1`), left-
   - Also verified via `TruckLib.HashFs` that all **11/11 external `@include` targets** referenced by the Hong Kong Bus Conversion Pack exist inside installed `def.scs` and `dlc_bus.scs`.
 - **Not yet verified in-game (`runtime_verified: false`)**:
   - Needs ETS2 Map Editor (`Open HK Tsing Yi Map Editor.cmd`, `-edit hk_tsingyi`) → **Map > Recompute map (`F8`)** to rebuild bounding boxes/sector metadata and inspect visuals.
-  - Known v0.3 limitations: tunnels omitted; hub spine is not yet spliced into Tsing King Road; 2/39 T-junction arms still face double-ended same-polarity conflicts; no buildings, HK road markings, or bilingual signage yet.
+  - Known v0.3.1 limitations: tunnels omitted; hub connector merges directly onto an open ground OSM road endpoint (not yet an arterial T-junction on Tsing King Road); 2/39 T-junction arms still face double-ended same-polarity conflicts; no buildings, HK road markings, or bilingual signage yet.
 
 ## Rebuild Commands
 
@@ -49,11 +49,11 @@ Two separate isolated `-homedir` folders keep your main ETS2 / TruckersMP profil
 
 - **Tsing Yi Golden Slice (`hk_tsingyi` v0.3)** — `work/ets2_hk_map/test_home/`:
   - **`Open HK Tsing Yi Map Editor.cmd`**: Launches `eurotrucks2.exe -edit hk_tsingyi -homedir ... -unlimitedlog`.
-  - **`Start ETS2 HK Map & Bus Test.cmd`**: Launches ETS2 with `HK_TsingYi_ETS2_Map_v0.3.scs` + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.6.0`, 40 HK buses).
+  - **`Start ETS2 HK Map & Bus Test.cmd`**: Launches ETS2 with `HK_TsingYi_ETS2_Map_v0.3.scs` (`0.3.1`) + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.7.0`, 40 HK buses).
 - **Full HK Backbone (`hk_full` v0.2)** — `work/ets2_hk_map/test_home_full/`:
   - **`HK_Full_Backbone_ETS2_Map_v0.2.scs`** (`59.7 MB`, `15` districts, `78` sectors / `390` sector files, `23,084` road chains / `74,557` segments / `97,749` nodes, `1,814.78 km`, `3,266` bridge chains, `15` district `BusStation` spawns across all 15 HK districts, `6` regional player garages at `tsingyi`/`central`/`tsimshatsui`/`shatin`/`tuenmun`/`airport`, `3` truck dealers at `tsingyi`, `roundtrip_verified: true`, `runtime_verified: false`).
   - **`Open HK Full Map Editor.cmd`**: Launches `eurotrucks2.exe -edit hk_full -homedir ... -unlimitedlog`.
-  - **`Start ETS2 HK Full & Bus Test.cmd`**: Launches ETS2 with `HK_Full_Backbone_ETS2_Map_v0.2.scs` + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.6.0`, 40 HK buses).
+  - **`Start ETS2 HK Full & Bus Test.cmd`**: Launches ETS2 with `HK_Full_Backbone_ETS2_Map_v0.2.scs` + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.7.0`, 40 HK buses).
 
 ```powershell
 # Full Hong Kong backbone rebuild (motorway/trunk/primary/secondary + links, 15 districts)

@@ -15,7 +15,7 @@ internal static class GoldenSliceBuilder
     private const string MapName = "hk_tsingyi";
     private const string CountryUnit = "hongkong";
     private const string CityUnit = "tsingyi";
-    private const string ModVersion = "0.3.0";
+    private const string ModVersion = "0.3.1";
 
     private sealed class Dataset
     {
@@ -373,12 +373,14 @@ internal static class GoldenSliceBuilder
         }
 
         // 6. Build ONE FULLY CONNECTED Tsing Yi Hub Avenue (garage + bus_station + Scania + Volvo + MAN)
-        // Every prefab is physically linked node-UID-to-node-UID and verified via BFS after Map.Open()!
+        // and snap MAN[1] directly into a free ground two-way OSM road.Node so spawned buses can drive straight
+        // onto the Tsing Yi road network (verified via BFS after Map.Open()).
         var allRoadPts = mergedChains.SelectMany(r => r.nodes).Select(n => new Vector2(n.x, n.z)).ToList();
         var hubOrigin = FindClearHubOrigin(new Vector3(dataset.city_anchor.x, streetY, dataset.city_anchor.z), allRoadPts, width: 650f, height: 320f);
-        var (hubPrefabs, hubRoadSegs, hubNodesIds) = BuildConnectedHub(
+        var (hubPrefabs, hubRoadSegs, hubNodesIds, hubSnappedToOsm, hubSnapDistM) = BuildConnectedHub(
             map, EnsureSector, hubOrigin, hkCountryId,
-            ppdGar, pmdGar, ppdBus, pmdBus, ppdScania, pmdScania, ppdVolvo, pmdVolvo, ppdMan, pmdMan);
+            ppdGar, pmdGar, ppdBus, pmdBus, ppdScania, pmdScania, ppdVolvo, pmdVolvo, ppdMan, pmdMan,
+            mergedChains, osmRoadStartNodes);
         int totalRoadSegments = osmRoadSegments + hubRoadSegs;
 
         // 7. Add CityArea covering Tsing Yi Island
@@ -468,11 +470,14 @@ internal static class GoldenSliceBuilder
                 throw new InvalidDataException("Non-finite node position.");
         }
 
-        // BFS graph connectivity check over reloaded node UIDs
+        // BFS graph connectivity check over reloaded node UIDs (hub prefabs + reachable road segments)
         var hubVisited = BfsFromItem(reloaded, hubNodesIds[0]);
         var connectedHubItems = hubNodesIds.Count(uid => hubVisited.Contains(uid));
         if (connectedHubItems != hubNodesIds.Count)
             throw new InvalidDataException($"Hub connectivity FAILED: only {connectedHubItems}/{hubNodesIds.Count} hub prefabs reachable via BFS!");
+        int hubReachableRoads = reloadedRoads.Count(r => hubVisited.Contains(r.Uid));
+        if (hubSnappedToOsm && hubReachableRoads <= hubRoadSegs)
+            throw new InvalidDataException($"Hub OSM snap FAILED: only {hubReachableRoads} roads reachable (expected > {hubRoadSegs}).");
 
         int expectedPrefabs = 5 + osmJunctionsAttached;
         if (reloadedPrefabs.Count != expectedPrefabs)
@@ -528,6 +533,9 @@ internal static class GoldenSliceBuilder
             hub_origin = new { x = hubOrigin.X, y = hubOrigin.Y, z = hubOrigin.Z },
             hub_prefabs = hubPrefabs,
             hub_bfs_connected = $"{connectedHubItems}/{hubNodesIds.Count}",
+            hub_snapped_to_osm = hubSnappedToOsm,
+            hub_snap_distance_m = MathF.Round(hubSnapDistM, 1),
+            hub_reachable_road_segments = hubReachableRoads,
             hub_counts = new { garages = reloadedGarages.Count, bus_stops = reloadedBusStops.Count, dealers = reloadedDealers.Count },
             water_patches = waterPatches,
             seabed_patches = waterPatches,
@@ -550,7 +558,7 @@ internal static class GoldenSliceBuilder
         return 0;
     }
 
-    private static (List<object> Prefabs, int RoadSegments, List<ulong> HubItemUids) BuildConnectedHub(
+    private static (List<object> Prefabs, int RoadSegments, List<ulong> HubItemUids, bool SnappedToOsm, float SnapDistM) BuildConnectedHub(
         Map map,
         Action<Vector3> ensureSector,
         Vector3 origin,
@@ -559,7 +567,9 @@ internal static class GoldenSliceBuilder
         PrefabDescriptor ppdBus, TruckLib.Models.Model pmdBus,
         PrefabDescriptor ppdScania, TruckLib.Models.Model pmdScania,
         PrefabDescriptor ppdVolvo, TruckLib.Models.Model pmdVolvo,
-        PrefabDescriptor ppdMan, TruckLib.Models.Model pmdMan)
+        PrefabDescriptor ppdMan, TruckLib.Models.Model pmdMan,
+        List<RoadChain> mergedChains,
+        Dictionary<int, INode> osmRoadStartNodes)
     {
         // Clean pass-through spine connecting all 5 hub prefabs in ONE node-UID-linked chain:
         // Garage[1] -> BusStation[0] -> BusStation[1] -> Scania[0] -> Scania[1] -> Volvo[0] -> Volvo[1] -> MAN[0]
@@ -608,15 +618,104 @@ internal static class GoldenSliceBuilder
             roadSegs++;
         }
 
-        // Add clean entry/exit roads on MAN [1] so the player can drive out onto open asphalt
-        var exitPos = placed[^1].Nodes[1].Position + new Vector3(110f, 0f, 0f);
-        var exitRoad = placed[^1].AppendRoad(1, exitPos, "ger1", 12f, 12f);
-        ConfigureRoad(exitRoad, false, countryId);
-        ensureSector(exitPos);
-        roadSegs++;
+        // Snap MAN[1] directly to the best free two-way ground OSM road.Node:
+        // prefer arterial/collector roads (primary/secondary/tertiary/residential) belonging to the
+        // largest connected OSM component, then shortest connector distance.
+        var exitStart = placed[^1].Nodes[1].Position;
+        var compSizes = new Dictionary<ulong, int>();
+        var snapCandidates = osmRoadStartNodes
+            .Where(kv =>
+                !mergedChains[kv.Key].bridge &&
+                !mergedChains[kv.Key].oneway &&
+                kv.Value.BackwardItem is null &&
+                kv.Value.ForwardItem is Road)
+            .Select(kv =>
+            {
+                var r = (Road)kv.Value.ForwardItem!;
+                float dist = Vector3.Distance(exitStart, kv.Value.Position);
+                return (ChainIdx: kv.Key, Node: kv.Value, RoadUid: r.Uid, Highway: mergedChains[kv.Key].highway, Dist: dist);
+            })
+            .Where(c => c.Dist >= 40f && c.Dist <= 1800f)
+            .ToList();
 
-        return (info, roadSegs, placed.Select(p => p.Uid).ToList());
+        foreach (var c in snapCandidates)
+        {
+            if (!compSizes.ContainsKey(c.RoadUid))
+            {
+                var vis = BfsFromItem(map, c.RoadUid);
+                int count = vis.Count;
+                foreach (var u in vis) compSizes[u] = count;
+            }
+        }
+
+        int HwRank(string hw) => hw switch
+        {
+            "primary" => 4,
+            "secondary" => 3,
+            "tertiary" => 2,
+            "unclassified" or "residential" => 1,
+            _ => 0,
+        };
+
+        var closeCandidates = snapCandidates.Where(c => c.Dist <= 650f).ToList();
+        var rankedPool = closeCandidates.Count > 0 ? closeCandidates : snapCandidates;
+        var snapCandidate = rankedPool
+            .OrderByDescending(c => compSizes.GetValueOrDefault(c.RoadUid, 1))
+            .ThenByDescending(c => HwRank(c.Highway))
+            .ThenBy(c => c.Dist)
+            .Select(c => (c.Node, c.Dist))
+            .FirstOrDefault();
+
+        bool snappedToOsm = false;
+        float snapDistM = 0f;
+        if (snapCandidate.Node is not null)
+        {
+            var target = snapCandidate.Node;
+            snapDistM = snapCandidate.Dist;
+            // Build smoothly spaced intermediate points (40-180 m per segment) with clamped elevation slope.
+            int steps = Math.Max(2, (int)MathF.Ceiling(snapDistM / 120f));
+            Road? conn = null;
+            for (int s = 1; s <= steps; s++)
+            {
+                float t = s / (float)steps;
+                var p = Vector3.Lerp(exitStart, target.Position, t);
+                // Keep connector leaving MAN[1] briefly straight east (+X) on first step if target is forward/side.
+                if (s == 1 && target.Position.X > exitStart.X + 60f)
+                    p = new Vector3(exitStart.X + MathF.Min(65f, (target.Position.X - exitStart.X) * 0.35f), p.Y, MathHelperLerp(exitStart.Z, target.Position.Z, 0.15f));
+                ensureSector(p);
+                if (conn is null)
+                    conn = placed[^1].AppendRoad(1, p, "ger1", 12f, 12f);
+                else
+                    conn = conn.Append(p);
+                ConfigureRoad(conn, false, countryId);
+                roadSegs++;
+            }
+            if (conn is not null)
+            {
+                try
+                {
+                    target.Merge(conn.ForwardNode);
+                    snappedToOsm = true;
+                }
+                catch
+                {
+                    snappedToOsm = false;
+                }
+            }
+        }
+        else
+        {
+            var exitPos = exitStart + new Vector3(110f, 0f, 0f);
+            var exitRoad = placed[^1].AppendRoad(1, exitPos, "ger1", 12f, 12f);
+            ConfigureRoad(exitRoad, false, countryId);
+            ensureSector(exitPos);
+            roadSegs++;
+        }
+
+        return (info, roadSegs, placed.Select(p => p.Uid).ToList(), snappedToOsm, snapDistM);
     }
+
+    private static float MathHelperLerp(float a, float b, float t) => a + (b - a) * t;
 
     private static HashSet<ulong> BfsFromItem(Map map, ulong startUid)
     {

@@ -2,8 +2,16 @@ from pathlib import Path
 import re,json
 from build_e6m import ROOT, BASE, put
 from settings import VERSION
+from realism_profiles import (
+    coach_base_profile,
+    chassis_realism,
+    build_rhd_interior_camera,
+    build_lht_headlight,
+    read_pmg_headlights,
+)
 
 DEF=ROOT/'work/ets2_def/def'
+BUS_DLC=ROOT/'work/coach_dlc_extract'
 TRUCK='adl.e6m'
 PREFIX='def/vehicle/truck/'+TRUCK+'/'
 
@@ -82,6 +90,7 @@ def main():
  variant: default
  left_hand_traffic: true
  suitable_for[]: "e6m.adl.e6m.cabin"
+ speed_limiter_value: 70
  seat_left_limit: -0.15
  seat_right_limit: 0.15
  seat_up_limit: 0.15
@@ -102,8 +111,12 @@ def main():
  volume: 8.9
  rpm_idle: 700
  rpm_limit: 2350
- rpm_range_low_gear: (900, 1600)
- rpm_range_high_gear: (1000, 1800)
+ rpm_range_low_gear: (800, 1450)
+ rpm_range_high_gear: (900, 1600)
+ rpm_range_power: (1300, 1850)
+ rpm_range_engine_brake: (1500, 2000)
+ adblue_consumption: 0.05
+ no_adblue_power_limit: 0.5
  torque_curve[]: (300, 0.2)
  torque_curve[]: (700, 0.6)
  torque_curve[]: (1200, 1.0)
@@ -121,7 +134,7 @@ def main():
  unlock: 0
  icon: "transmission_generic"
  differential_ratio: 6.20
- shift_time: 0.35
+ shift_time: 0.32
  retarder: 3
  ratios_reverse[0]: -4.235
  ratios_forward[0]: 3.364
@@ -145,9 +158,11 @@ def main():
     light=read('vehicle/truck/scania.streamline/head_light/standard.sii')
     light=light.replace('std.scania.streamline.head_light','std.adl.e6m.head_light').replace('(0.000000, 0.869423, -3.28791)','(0.000000, 0.830000, -5.020000)')
     put(PREFIX+'head_light/standard.sii',light)
-    for suffix in ('','_oculus'):
-        cam=read('camera/units/interior_scania_streamline'+suffix+'.sui').replace('scania.streamline','adl.e6m')
-        cam=cam.replace('camera_fov: 77','camera_fov: 70').replace('head_offset: (0.0, -0.02, 0.14)','head_offset: (0.0, 0.0, 0.0)').replace('near_plane: 0.2','near_plane: 0.05')
+    e6m_prof=coach_base_profile('ADL','adl_e6m','Enviro500 MMC E6M')
+    e6m_cam_tpl=(BUS_DLC/e6m_prof['camera_sui']).read_text(encoding='utf-8-sig')
+    e6m_cam_oc_tpl=(BUS_DLC/e6m_prof['camera_oculus_sui']).read_text(encoding='utf-8-sig')
+    for suffix,tpl in (('',e6m_cam_tpl),('_oculus',e6m_cam_oc_tpl)):
+        cam=build_rhd_interior_camera(tpl,e6m_prof['template_id'],'adl.e6m',fov=68)
         put('def/camera/units/interior_adl_e6m'+suffix+'.sui',cam)
         put('def/camera/camera_storage'+('.oculus' if suffix else '')+'.e6m.sii',f'SiiNunit\n{{\n@include "units/interior_adl_e6m{suffix}.sui"\n}}\n')
     # Standalone truck preset, available through Access Mod Dealer, without replacing stock trucks.
@@ -220,8 +235,8 @@ def main():
  collision: "/vehicle/truck/adl_e6m/truck.pmc"
  variant: chs_6x2
  look: default
- adblue_tank_size: 40
- residual_travel[]: 0.08
+ adblue_tank_size: 45.0
+ residual_travel[]: 0.12
  residual_travel[]: 0.08
  residual_travel[]: 0.08
  powered_axle[]: false
@@ -235,7 +250,7 @@ def main():
  liftable_axle[]: false
  suspension_class: bus
  passenger_capacity: 80
- max_steering_angle: 51
+ max_steering_angle: 50
  kerb_weight[0]: 5000
  kerb_weight[1]: 6600
  kerb_weight[2]: 3200
@@ -269,6 +284,8 @@ def main():
  look: default
  variant: default
  suitable_for[]: "e6m.adl.e6m.cabin"
+ left_hand_traffic: true
+ speed_limiter_value: 70
  seat_left_limit: -0.15
  seat_right_limit: 0.15
  seat_up_limit: 0.15
@@ -289,8 +306,12 @@ def main():
  volume: 8.9
  rpm_idle: 700
  rpm_limit: 2350
- rpm_range_low_gear: (900, 1600)
- rpm_range_high_gear: (1000, 1800)
+ rpm_range_low_gear: (800, 1450)
+ rpm_range_high_gear: (900, 1600)
+ rpm_range_power: (1300, 1850)
+ rpm_range_engine_brake: (1500, 2000)
+ adblue_consumption: 0.05
+ no_adblue_power_limit: 0.5
  torque_curve[]: (300, 0.2)
  torque_curve[]: (700, 0.6)
  torque_curve[]: (1200, 1.0)
@@ -309,7 +330,7 @@ def main():
  icon: "transmission/ecolife_2"
  part_type: factory
  differential_ratio: 6.20
- shift_time: 0.35
+ shift_time: 0.32
  retarder: 3
  ratios_reverse[0]: -4.235
  ratios_forward[0]: 3.364
@@ -330,7 +351,10 @@ def main():
  part_type: factory
  suitable_for[]: "e6m.adl.e6m.cabin"
 ''')
-    bus_light=light.replace('std.adl.e6m.head_light','std.adl.e6m.coach.head_light')
+    e6m_pmg=ROOT/'work/tools/conversion/rsrc/e6m/@cache/vehicle/truck/adl_e6m/coach.pmg'
+    e6m_hl=read_pmg_headlights(e6m_pmg) or (0.83,-5.02,1.92)
+    e6m_rspec=chassis_realism('adl_e6m','Enviro500 MMC E6M',3,12.0,'ZF EcoLife','isl9')
+    bus_light=build_lht_headlight(ROOT/'work/ets2_def',BUS_DLC,'adl.e6m',e6m_rspec['lamp_kind'],*e6m_hl,unit_prefix='std')
     put(bus_prefix+'head_light/standard.sii',bus_light)
     bus_unit('accessory/tank/350l.sii','accessory_addon_tank_data','350l.adl.e6m.tank','''
  name: "350 L fuel tank"

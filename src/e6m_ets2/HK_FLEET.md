@@ -1,14 +1,16 @@
 # Hong Kong bus conversion coverage
 
 The conversion queue covers player vehicles across Hong Kong operators. Source
-packages and game models stay local. Version `0.6.0` packages **40 distinct
+packages and game models stay local. Version `0.7.0` packages **40 distinct
 Hong Kong Coach Mode models** (plus the original E6M truck prototype) compiled
 from the 15 installed drivable Hong Kong OMSI 2 bus packages, `AI_KMB_BYD`, and
 `Toyota_Coaster_*`. All 40 pass offline compilation and `validate_e6m_defs.py`
-preflight (`18,453` files, `5,060` DDS textures, `0` errors); **in-game ETS2
+preflight (`18,453` files, `5,060` DDS textures, `rhd_lht_realism_checks: passed`,
+`0` errors, only `1` genuinely absent source texture `Photo02.png` on `scania_asc`,
+max collision width clamped to `2.58 m` / Coaster `2.15 m`); **in-game ETS2
 verification is still pending**.
 
-## Packaged in ETS2 Coach Mode (`0.6.0`)
+## Packaged in ETS2 Coach Mode (`0.7.0`)
 
 | Dealer | Key | Operator / Series | Axles / Drive | Notes |
 | --- | --- | --- | --- | --- |
@@ -53,12 +55,13 @@ verification is still pending**.
 | MAN | `coaster_s5_gmb` | Toyota Coaster Series 5 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 | MAN | `coaster_s3_gmb` | Toyota Coaster Series 3 GMB (16-seat) | 4x2 | Model-only source prototype; provisional eye & physics |
 
-## Companion pack: `HK_Legends_ETS2_v0.1.scs` (`0.3.0`)
+## Companion pack: `HK_Legends_ETS2_v0.1.scs` (`0.4.0`)
 
 Packaged separately (`101` AI-source, Coaster and heritage models across Scania
-`52`, Volvo `35`, MAN `14`; `12,044` files, `488.0 MB`, `1,314` `.sii` files,
+`52`, Volvo `35`, MAN `14`; `12,044` files, `490.1 MB`, `1,314` `.sii` files,
 `3,157` DDS textures, `0` compiler errors, `0` cross-mod unit collisions with the
-main 40-bus pack; installed locally, **in-game ETS2 testing pending**). Together
+main pack, `rhd_lht_realism_checks: passed`, only `2` absent source textures left
+after sibling recovery; installed locally, **in-game ETS2 testing pending**). Together
 with the main pack and `HK_Variants_ETS2_v0.1.scs` below, all three packs
 provide **163 distinct Hong Kong buses and minibuses** covering
 **KMB, CTB, NWFB, LWB, NLB, MTR Bus, GMB, RMB, AMS, and School/Private**:
@@ -75,12 +78,13 @@ provide **163 distinct Hong Kong buses and minibuses** covering
 - **Toyota Coaster Minibus extras**: School/Blank S7, `AMS` S6/S7, Red S3/S5/S6, Long S5LS, Electric-door S6DL & White S6DL
 - **High-detail heritage / livery player-grade models** (exact steering-wheel eye): `5550_CMB` (CMB heritage), `5518_Farewell` (NWFB farewell), `ATEE_Ex_LWB` (KMB ex-LWB), `Dennis_Dragon_ADS_NPHxMB`, `AVBWU1`
 
-## Companion pack: `HK_Variants_ETS2_v0.1.scs` (`0.1.0`)
+## Companion pack: `HK_Variants_ETS2_v0.1.scs` (`0.2.0`)
 
 Packaged separately (`22` extra Hong Kong door, livery, and sub-variant models
-across Scania `15`, Volvo `5`, MAN `2`; `11,953` files, `1,191.9 MB`, `287`
+across Scania `15`, Volvo `5`, MAN `2`; `11,953` files, `1,192.0 MB`, `287`
 `.sii` files, `3,270` DDS textures, `0` compiler errors, `0` cross-mod unit
-collisions with the main and legends packs; built by
+collisions with the main and legends packs, `rhd_lht_realism_checks: passed`, only
+`2` absent source textures left after sibling recovery; built by
 `build_legends_pack.py --pack variants`, installed locally, **in-game ETS2
 testing pending**):
 

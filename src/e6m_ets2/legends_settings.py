@@ -5,7 +5,7 @@ Kept in a separate SCS mod archive (HK_Legends_ETS2_v0.1.scs) so the main
 independently or together in ETS2 Coach Mode.
 """
 
-LEGENDS_VERSION = '0.3.0'
+LEGENDS_VERSION = '0.4.0'
 LEGENDS_MODNAME = 'HK_Legends_ETS2_v0.1.scs'
 LEGENDS_MOUNT = 'hk_legends'
 

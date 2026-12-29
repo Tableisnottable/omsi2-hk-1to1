@@ -25,6 +25,13 @@ from variants_settings import VARIANTS_VERSION, VARIANTS_MODNAME, VARIANTS_MOUNT
 from inspect_bus import model_cfg_for_bus
 import build_bus_geometry as bg
 from validate_e6m_defs import Parser, check_model_variant, compiled_locators
+from realism_profiles import (
+    coach_base_profile,
+    chassis_realism,
+    build_rhd_interior_camera,
+    build_lht_headlight,
+    read_pmg_headlights,
+)
 
 SRC_ROOT = ROOT / "work/scs_legends"
 TOOLS_DIR = ROOT / "work/tools/conversion"
@@ -151,7 +158,8 @@ def export_legend(key: str, spec: dict, skip_existing: bool = False) -> dict:
     builder.write_model("coach", body, locators=locators,
                         variants={chs_var: {"cab": 0, "chs": 1}, "bus_cab": {"cab": 1, "chs": 0}})
     builder.write_model("interior", body, part="base", offset=eye)
-    cw, ch, cl = cb[0][1] - cb[0][0], cb[1][1] - cb[1][0], cb[2][1] - cb[2][0]
+    cw = min(cb[0][1] - cb[0][0], bg.max_legal_collision_width(model_key))
+    ch, cl = cb[1][1] - cb[1][0], cb[2][1] - cb[2][0]
     cz = (cb[2][0] + cb[2][1]) / 2.0
     collision = (
         builder.header("Collision", "coach", 2)
@@ -173,6 +181,7 @@ def export_legend(key: str, spec: dict, skip_existing: bool = False) -> dict:
         "wheel_meshes": len(wheels),
         "eye": list(eye),
         "dims": [cw, ch, cl],
+        "body_bounds_scs": body_bounds,
         "missing_textures": sorted(set(builder.REPORT["missing_textures"])),
     }
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
@@ -203,10 +212,31 @@ def write_definitions(reports: dict[str, dict]) -> None:
         mass = spec["mass"]
         eng = spec["eng"]
         trn = spec["trn"]
+        prof = coach_base_profile(spec["make"], key, spec["series"])
+        dims = rep.get("dims") or [2.55, 4.0, 12.0]
+        rspec = chassis_realism(key, spec["series"], axles, float(dims[2]), trn["name"], eng["id"])
+        tank_l = int(rspec["fuel_tank_l"])
+        eng_icon = rspec["engine_icon"] or prof["engine_icon"]
+        trans_icon = rspec["trans_icon"] or "transmission/ecolife_2"
+
+        pmg_path = CACHE_DIR / "vehicle/truck" / model_key / "coach.pmg"
+        measured_hl = read_pmg_headlights(pmg_path)
+        if measured_hl is not None:
+            hl_y, hl_z, hl_dist = measured_hl
+        elif rep.get("body_bounds_scs"):
+            bb = rep["body_bounds_scs"]
+            hl_y = round(max(0.55, min(1.18, bb[1][0] + 0.85)), 3)
+            hl_z = round(bb[2][0] - 0.03, 3)
+            hl_dist = round(max(1.30, min(2.25, (bb[0][1] - bb[0][0]) * 0.70)), 3)
+        else:
+            # Estimate front bumper Z from length when legacy report lacks body_bounds_scs.
+            hl_y = 0.82 if dims[1] > 3.2 else 0.72
+            hl_z = round(-(float(dims[2]) * 0.45), 3)
+            hl_dist = round(max(1.30, min(2.25, float(dims[0]) * 0.70)), 3)
 
         if axles == 2:
             w = (int(mass * 0.38), int(mass * 0.62))
-            res_block = " residual_travel[]: 0.08\n residual_travel[]: 0.08\n"
+            res_block = "".join(f" residual_travel[]: {v:.2f}\n" for v in rspec["residual_travel"][:2])
             pow_block = " powered_axle[]: false\n powered_axle[]: true\n"
             str_block = " steerable_axle[]: true\n steerable_axle[]: false\n"
             lft_block = " liftable_axle[]: false\n liftable_axle[]: false\n"
@@ -221,19 +251,16 @@ def write_definitions(reports: dict[str, dict]) -> None:
                 w = (int(mass * 0.34), int(mass * 0.44), int(mass * 0.22))
                 pow_block = " powered_axle[]: false\n powered_axle[]: true\n powered_axle[]: false\n"
                 str_block = " steerable_axle[]: true\n steerable_axle[]: false\n steerable_axle[]: true\n"
-            res_block = " residual_travel[]: 0.08\n residual_travel[]: 0.08\n residual_travel[]: 0.08\n"
+            res_block = "".join(f" residual_travel[]: {v:.2f}\n" for v in rspec["residual_travel"][:3])
             lft_block = " liftable_axle[]: false\n liftable_axle[]: false\n liftable_axle[]: false\n"
             kw_block = f" kerb_weight[0]: {w[0]}\n kerb_weight[1]: {w[1]}\n kerb_weight[2]: {w[2]}\n"
             icon = "bus/share/chassis/chassis_6x24"
 
-        # Cameras (reuse Scania Touring interior camera template)
-        cam_src = (STOCK_DEF / "def/camera/units/interior_scania_streamline.sui").read_text(encoding="utf-8-sig")
-        cam_oc_src = (STOCK_DEF / "def/camera/units/interior_scania_streamline_oculus.sui").read_text(encoding="utf-8-sig")
+        # RHD-adapted Coach DLC interior camera matching bus make.
+        cam_src = (BUS_DLC / prof["camera_sui"]).read_text(encoding="utf-8-sig")
+        cam_oc_src = (BUS_DLC / prof["camera_oculus_sui"]).read_text(encoding="utf-8-sig")
         for suffix, base_txt in (("", cam_src), ("_oculus", cam_oc_src)):
-            txt = (base_txt.replace("scania.streamline", unit_id)
-                   .replace("camera_fov: 77", "camera_fov: 70")
-                   .replace("head_offset: (0.0, -0.02, 0.14)", "head_offset: (0.0, 0.0, 0.0)")
-                   .replace("near_plane: 0.2", "near_plane: 0.05"))
+            txt = build_rhd_interior_camera(base_txt, prof["template_id"], unit_id, fov=68)
             _put(f"def/camera/units/interior_{model_key}{suffix}.sui", txt)
             _put(f"def/camera/camera_storage{'.oculus' if suffix else ''}.{model_key}.sii",
                  f'SiiNunit\n{{\n@include "units/interior_{model_key}{suffix}.sui"\n}}\n')
@@ -245,11 +272,11 @@ accessory_truck_data : vehicle.{unit_id}.coach
  info[]: "{spec['make']}"
  info[]: "{spec['series']}"
  driver_model: "/asset/character/human/driver_bus/$driver_type$/driver.pmd"
- driver_animation: "/asset/character/human/driver_bus/$driver_type$/scania_touring_2023_ani.pma"
+ driver_animation: "{prof['driver_animation']}"
  behind_camera: camera.behind.bus
  interior_camera: camera.interior.{unit_id}
  interior_camera_oculus: camera.interior.{unit_id}.oculus
- bumper_camera: camera.bumper.scania.touring_23
+ bumper_camera: {prof['bumper_camera']}
  window_camera: camera.window.basic
  cabin_camera: camera.cabin.basic
  wheel_camera: camera.wheel.basic
@@ -289,15 +316,15 @@ accessory_chassis_data : {chs_id}.{unit_id}.coach.chassis
  collision: "/vehicle/truck/{model_key}/coach.pmc"
  variant: chs_{chs_id}
  look: default
- adblue_tank_size: 40
+ adblue_tank_size: {rspec['adblue_tank_l']:.1f}
 {res_block}{pow_block}{str_block}{lft_block} suspension_class: bus
  passenger_capacity: {spec['cap']}
- max_steering_angle: 51
-{kw_block} cog_height: {1.45 if rep['dims'][1] > 3.5 else 1.1}
- lamp_setup: "/def/vehicle/bus/scania.touring_23/lamp_setup.sii"
+ max_steering_angle: {rspec['max_steering_angle']}
+{kw_block} cog_height: {rspec['cog_height']}
+ lamp_setup: "{prof['lamp_setup']}"
  defaults[]: "/{folder}/accessory/tank/350l.sii"
  suitable_for[]: "{slug}.{unit_id}.coach.cabin"
-@include "/def/vehicle/bus/scania.touring_23/chassis/sound.sui"
+@include "{prof['chassis_sound']}"
 }}
 }}
 ''')
@@ -317,7 +344,7 @@ accessory_cabin_data : {slug}.{unit_id}.coach.cabin
  defaults[]: "/{folder}/chassis/{chs_id}.sii"
  defaults[]: "/{folder}/interior/rhd.sii"
  suitable_for[]: "{chs_id}.{unit_id}.coach.chassis"
-@include "/def/vehicle/bus/scania.touring_23/cabin/sound.sui"
+@include "{prof['cabin_sound']}"
 }}
 }}
 ''')
@@ -333,17 +360,24 @@ accessory_interior_data : rhd.{unit_id}.coach.interior
  look: default
  variant: default
  suitable_for[]: "{slug}.{unit_id}.coach.cabin"
+ left_hand_traffic: true
+ speed_limiter_value: {rspec['speed_limiter_kmh']}
  seat_left_limit: -0.15
  seat_right_limit: 0.15
  seat_up_limit: 0.15
  seat_down_limit: -0.15
  seat_front_limit: -0.15
  seat_back_limit: 0.3
-@include "/def/vehicle/bus/scania.touring_23/interior/sound.sui"
+@include "{prof['interior_sound']}"
 }}
 }}
 ''')
         curve = "".join(f" torque_curve[]: ({r}, {t:.6f})\n" for r, t in eng["curve"])
+        extra_eng = f" rpm_range_power: {rspec['rpm_range_power']}\n"
+        if rspec["rpm_range_engine_brake"] is not None:
+            extra_eng += f" rpm_range_engine_brake: {rspec['rpm_range_engine_brake']}\n"
+        if rspec["adblue_consumption"] > 0:
+            extra_eng += f" adblue_consumption: {rspec['adblue_consumption']:.2f}\n no_adblue_power_limit: 0.5\n"
         _put(f"{folder}/engine/{eng['id']}.sii", f'''SiiNunit
 {{
 accessory_engine_data : {eng['id']}.{unit_id}.coach.engine
@@ -353,15 +387,15 @@ accessory_engine_data : {eng['id']}.{unit_id}.coach.engine
  unlock: 0
  info[]: "{eng['info'][0]}"
  info[]: "{eng['info'][1]}"
- icon: "engine_scania_dc13"
+ icon: "{eng_icon}"
  part_type: factory
  torque: {eng['torque']}
  volume: {eng['volume']}
  rpm_idle: {eng['rpm_idle']}
  rpm_limit: {eng['rpm_limit']}
- rpm_range_low_gear: (900, 1600)
- rpm_range_high_gear: (1000, 1800)
-{curve}@include "/def/vehicle/bus/scania.touring_23/engine/sound.sui"
+ rpm_range_low_gear: {rspec['rpm_range_low']}
+ rpm_range_high_gear: {rspec['rpm_range_high']}
+{extra_eng}{curve}@include "{prof['engine_sound']}"
 }}
 }}
 ''')
@@ -374,12 +408,12 @@ accessory_transmission_data : {trn['id']}.{unit_id}.coach.transmission
  name: "{trn['name']}"
  price: 4000
  unlock: 0
- icon: "transmission/ecolife_2"
+ icon: "{trans_icon}"
  part_type: factory
  differential_ratio: {trn['diff_ratio']}
- shift_time: 0.35
- retarder: 3
-{ratios}@include "/def/vehicle/bus/scania.touring_23/transmission/sound.sui"
+ shift_time: {rspec['shift_time']:.2f}
+ retarder: {rspec['retarder']}
+{ratios}@include "{prof['transmission_sound']}"
 }}
 }}
 ''')
@@ -398,19 +432,18 @@ accessory_paint_job_data : livery.{unit_id}.coach.paint_job
 }}
 }}
 ''')
-        light = (STOCK_DEF / "def/vehicle/truck/scania.streamline/head_light/standard.sii").read_text(encoding="utf-8-sig")
-        light = light.replace("std.scania.streamline.head_light", f"std.{unit_id}.coach.head_light")
+        light = build_lht_headlight(STOCK_DEF, BUS_DLC, unit_id, rspec["lamp_kind"], hl_y, hl_z, hl_dist, unit_prefix="std")
         _put(f"{folder}/head_light/standard.sii", light)
         _put(f"{folder}/accessory/tank/350l.sii", f'''SiiNunit
 {{
 accessory_addon_tank_data : 350l.{unit_id}.coach.tank
 {{
- name: "350 L fuel tank"
+ name: "{tank_l} L fuel tank"
  price: 1000
  unlock: 0
  part_type: factory
  exterior_model: "/vehicle/share/models/accessory/generic/empty.pmd"
- fuel_tank_size: 350.0
+ fuel_tank_size: {rspec['fuel_tank_l']:.1f}
 }}
 }}
 ''')
@@ -557,6 +590,13 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
             assert sum(pt[0] < 0 for pt in pos) == axles and sum(pt[0] > 0 for pt in pos) == axles
             check_model_variant(z.read(f"vehicle/truck/{model_key}/coach.pmd"), f"chs_{chs_id}", model_key)
             check_model_variant(z.read(f"vehicle/truck/{model_key}/coach.pmd"), "bus_cab", model_key)
+            slug = key.replace("_", "")
+            unit_id = f"{ACTIVE_PREFIX}.{slug}"
+            int_attrs = next(iter(parsed[f"def/vehicle/bus/{unit_id}.coach/interior/rhd.sii"].values()))["attrs"]
+            assert int_attrs.get("left_hand_traffic") == ["true"], f"{model_key}: missing left_hand_traffic: true"
+            hl_attrs = next(iter(parsed[f"def/vehicle/bus/{unit_id}.coach/head_light/standard.sii"].values()))["attrs"]
+            hl_z = float(hl_attrs["reflectors_offset"][0][2])
+            assert -6.5 <= hl_z <= -2.5, f"{model_key}: implausible headlight Z {hl_z}"
 
     report = {
         "package": ACTIVE_MODNAME,
@@ -569,6 +609,7 @@ def package_and_validate(reports: dict[str, dict]) -> dict:
         "dds_textures": dds_count,
         "cross_mod_unit_collisions": 0,
         "compiler_errors": 0,
+        "rhd_lht_realism_checks": "passed",
         "game_runtime_verified": False,
     }
     (OUT_DIR / ACTIVE_REPORT_FILE).write_text(json.dumps(report, indent=2), encoding="utf-8")

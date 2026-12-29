@@ -5,7 +5,7 @@ and all three mods can be enabled independently or together (163 total models).
 """
 from legends_settings import _ENG_ISL, _ENG_VOL, _ENG_SCA, _ENG_MAN, _TRN_ZF6, _TRN_ZF5, _TRN_VOITH4
 
-VARIANTS_VERSION = '0.1.0'
+VARIANTS_VERSION = '0.2.0'
 VARIANTS_MODNAME = 'HK_Variants_ETS2_v0.1.scs'
 VARIANTS_MOUNT = 'hk_variants'
 

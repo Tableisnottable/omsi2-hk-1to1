@@ -12,6 +12,7 @@ if str(ETS2_DIR) not in sys.path:
 from settings import COACH_SOURCES, COACH_METADATA
 from legends_settings import LEGENDS_BUSES
 from variants_settings import VARIANTS_BUSES
+import realism_profiles as rp
 
 VALID_DEALERS = {"scania", "volvo", "man"}
 
@@ -84,6 +85,73 @@ class Ets2FleetMetadataTests(unittest.TestCase):
         self.assertEqual(drive_2, 1)
         self.assertLess(axles_2[1]["left"][0], 0)
         self.assertGreater(axles_2[1]["right"][0], 0)
+
+    def test_realism_profiles_brand_sounds_and_classes(self) -> None:
+        sc = rp.coach_base_profile("ADL", "adl_e6m", "Enviro500 MMC E6M")
+        self.assertEqual(sc["family"], "scania")
+        self.assertTrue(sc["engine_sound"].endswith("scania.touring_23/engine/sound.sui"))
+
+        vv = rp.coach_base_profile("Volvo", "volvo_v6b", "B8L V6B")
+        self.assertEqual(vv["family"], "volvo")
+        self.assertTrue(vv["engine_sound"].endswith("volvo.9700_23/engine/sound.sui"))
+        self.assertTrue(vv["lamp_setup"].endswith("volvo.9700_23/lamp_setup.sii"))
+
+        mn = rp.coach_base_profile("YoungMan", "youngman_1830", "JNP6120GR #1830")
+        self.assertEqual(mn["family"], "man")
+        self.assertTrue(mn["engine_sound"].endswith("man.lions_24/engine/sound_lo.sui"))
+        self.assertTrue(mn["lamp_setup"].endswith("scania.touring_23/lamp_setup.sii"))
+
+        coaster = rp.chassis_realism("coaster_s3_gmb", "Coaster Series 3 GMB", 2, 7.2, "5-speed automatic", "n04c")
+        self.assertEqual(coaster["vehicle_class"], "coaster_minibus")
+        self.assertEqual(coaster["fuel_tank_l"], 95.0)
+        self.assertEqual(coaster["adblue_tank_l"], 0.0)
+        self.assertEqual(coaster["retarder"], 0)
+        self.assertEqual(coaster["max_steering_angle"], 45)
+
+        ev = rp.chassis_realism("byd_kmb", "K9R/B12A Electric", 2, 12.0, "Electric reduction drive", "ev300")
+        self.assertEqual(ev["vehicle_class"], "ev_bus")
+        self.assertEqual(ev["adblue_tank_l"], 0.0)
+        self.assertEqual(ev["shift_time"], 0.05)
+        self.assertEqual(ev["retarder"], 4)
+        self.assertEqual(ev["lamp_kind"], "led")
+
+        classic = rp.chassis_realism("dennis_ads", "Dragon 9.9M ADS", 3, 9.9, "Voith DIWA 3 speed", "lt10")
+        self.assertEqual(classic["vehicle_class"], "classic_dd")
+        self.assertEqual(classic["adblue_tank_l"], 0.0)
+        self.assertEqual(classic["lamp_kind"], "halogen")
+
+        lwb = rp.chassis_realism("volvo_3avbwu1", "B9TL Wright 12.8M 3AVBWU1", 3, 12.8, "ZF EcoLife 6AP", "d9b310")
+        self.assertEqual(lwb["vehicle_class"], "modern_dd")
+        self.assertEqual(lwb["fuel_tank_l"], 400.0)
+        self.assertEqual(lwb["max_steering_angle"], 48)
+        self.assertEqual(lwb["residual_travel"], (0.12, 0.08, 0.08))
+
+    def test_rhd_camera_and_lht_headlight_mirroring(self) -> None:
+        sample_cam = (
+            "vehicle_interior_camera: camera.interior.volvo.9700_23\n{\n"
+            " mouse_right_limit: -190\n mouse_left_limit: 190\n"
+            " camera_fov: 65\n near_plane: 0.2\n head_offset: (0, 0, 0)\n"
+            " start_azimuth: 80\n end_azimuth: 115\n"
+            " start_head_offset_offset: (0.0, -0.1, -0.2)\n"
+            " end_head_offset_offset: (-0.6, -0.15, -0.3)\n}\n"
+        )
+        rhd = rp.build_rhd_interior_camera(sample_cam, "volvo.9700_23", "volvo.v6b", fov=68)
+        self.assertIn("camera.interior.volvo.v6b", rhd)
+        self.assertIn("camera_fov: 68", rhd)
+        self.assertIn("near_plane: 0.05", rhd)
+        self.assertIn("start_azimuth: -80", rhd)
+        self.assertIn("end_azimuth: -115", rhd)
+        self.assertIn("end_head_offset_offset: (0.6, -0.15, -0.3)", rhd)
+
+        sample_hl = (
+            "SiiNunit\n{\naccessory_head_lights_data : std.scania.streamline.head_light\n{\n"
+            " reflectors_offset: (0.0, 0.87, -3.29)\n reflectors_distance: 1.92\n"
+            " low_beam_left_rot: (-3.500000, 5.000000, 0.000000)\n"
+            " low_beam_right_rot: (-2.500000, -2.000000, 1.800000)\n}\n}\n"
+        )
+        flipped = rp._mirror_rot_pair(sample_hl, "low_beam")
+        self.assertIn("low_beam_left_rot: (-2.500000, 2.000000, -1.800000)", flipped)
+        self.assertIn("low_beam_right_rot: (-3.500000, -5.000000, -0.000000)", flipped)
 
 
 if __name__ == "__main__":

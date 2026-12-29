@@ -247,6 +247,13 @@ def main():
             assert bus_chassis['suspension_class'][0] == 'bus'
             assert int(bus_chassis['passenger_capacity'][0]) > 0
             assert len(bus_chassis['residual_travel[]']) == coach_axles
+            bus_int = parsed[f'{folder}/interior/rhd.sii'][f'rhd.{coach_id}.coach.interior']['attrs']
+            assert bus_int.get('left_hand_traffic') == ['true'], f'{model_key}: missing left_hand_traffic: true'
+            hl_attrs = parsed[f'{folder}/head_light/standard.sii'][f'std.{coach_id}.coach.head_light']['attrs']
+            hl_pos = hl_attrs['reflectors_offset'][0]
+            assert -6.5 <= float(hl_pos[2]) <= -2.5, f'{model_key}: implausible headlight Z {hl_pos}'
+            lb_l, lb_r = hl_attrs['low_beam_left_rot'][0], hl_attrs['low_beam_right_rot'][0]
+            assert float(lb_l[1]) <= float(lb_r[1]) + 1e-3 or float(lb_l[2]) <= 0.0, f'{model_key}: expected LHT headlight dip'
         assert bus_config_count == 2 * len(coach_keys), f'Expected {2 * len(coach_keys)} coach presets, found {bus_config_count}'
         assert not any(path.startswith('def/vehicle/bus_line/') for path in names), 'Coach jobs require boarding validation'
         model_checks={}
@@ -292,7 +299,7 @@ def main():
                 expected = f'vehicle/truck/{model_key}/{model}.pmd'
                 assert attrs['model'][0] == f'/{expected}', f'{path}: unexpected model path'
                 check_model_variant(z.read(expected), attrs['variant'][0], path)
-        report={'version':VERSION,'coach_models':len(coach_keys),'archive_crc':'passed','definition_syntax':'passed','global_unit_ids_unique':'passed','sii_files':len(parsed),'include_edges':len(includes),'truck_dealer_and_browser_presets':dealer_count,'native_coach_presets':bus_config_count,'preset_accessory_references':accessory_count,'truck_fallbacks':len(required),'camera_registrations':camera_registrations,'truck_axles':axle_count,'truck_wheel_pair_offsets':expected_wheels,'native_coach_suspension':'bus','coach_axle_wheel_coverage':'passed','compiled_model_wheel_locators':model_checks,'compiled_dds_textures':dds_count,'dds_dimensions_and_payloads':'passed','single_lod_model_paths':'passed','game_runtime_verified':False}
+        report={'version':VERSION,'coach_models':len(coach_keys),'archive_crc':'passed','definition_syntax':'passed','global_unit_ids_unique':'passed','sii_files':len(parsed),'include_edges':len(includes),'truck_dealer_and_browser_presets':dealer_count,'native_coach_presets':bus_config_count,'preset_accessory_references':accessory_count,'truck_fallbacks':len(required),'camera_registrations':camera_registrations,'truck_axles':axle_count,'truck_wheel_pair_offsets':expected_wheels,'native_coach_suspension':'bus','coach_axle_wheel_coverage':'passed','rhd_lht_realism_checks':'passed','compiled_model_wheel_locators':model_checks,'compiled_dds_textures':dds_count,'dds_dimensions_and_payloads':'passed','single_lod_model_paths':'passed','game_runtime_verified':False}
         (ROOT/'outputs/E6M_ETS2/DEFINITION_CHECK.json').write_text(json.dumps(report,indent=2),encoding='utf8')
         print(json.dumps(report,indent=2))
 

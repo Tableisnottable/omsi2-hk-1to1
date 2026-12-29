@@ -1,25 +1,31 @@
 # Local KMB bus conversions for ETS2
 
-Version 0.6.0 targets ETS2 1.62.3.3 and packages **40 distinct Hong Kong Coach Mode
+Version 0.7.0 targets ETS2 1.62.4.2 and packages **40 distinct Hong Kong Coach Mode
 models** across Scania (16), Volvo (12) and MAN (12) dealers, covering all 15 installed
 drivable Hong Kong OMSI 2 bus packages plus prototype conversions of `AI_KMB_BYD`
 electric buses (2) and `Toyota_Coaster` public light buses (5: Series 7 GMB/RMB and
-Series 6/5/3 GMB). The converter supports `.cfg`-only models, provisional `eye_scs`
-cockpit fallbacks for AI/model-only sources, `Wheel_Rotation_` / `wh*` wheel detection,
-combined dual-side rear wheel meshes, mid- vs rear-axle drive detection, symmetric axle
-snapping, `*_shadow*.o3d` / `invisible*.o3d` exclusion, piece splitting above 60,000
-vertices, and `compresslevel=1` packing. Preflight passed (`18,453` files, `5,060` DDS
-textures, `0` errors); dealer preview, purchasing and driving await in-game testing.
+Series 6/5/3 GMB). Version `0.7.0` adds the shared `realism_profiles.py` upgrade
+across all three packs: make-matched ETS2 Coach DLC sound/animation/camera banks
+(`volvo.9700_23`, `man.lions_24`, `scania.touring_23`), mirrored RHD interior
+cameras (`left_hand_traffic: true`, `FOV 68`, `near_plane: 0.05`), per-bus LHT
+bumper-measured headlights (halogen/xenon/LED from compiled `coach.pmg`), realistic
+per-class fuel/AdBlue tanks, air vs leaf suspension travel, steering lock, shift
+times, retarder stages, RPM bands, speed limiters, legal collision width clamping
+(`<= 2.58 m` / Coaster `<= 2.15 m`), and sibling OMSI 2 texture recovery (cutting
+missing texture refs across all 163 models from `70` down to `5`). Preflight passed
+(`18,453` files, `5,060` DDS textures, `rhd_lht_realism_checks: passed`, `0` errors);
+dealer preview, purchasing and driving await in-game testing.
 See the [Hong Kong fleet list](HK_FLEET.md) for all 40 models plus the companion
-`HK_Legends_ETS2_v0.1.scs` (`0.3.0`, `101` AI-source, Coaster & heritage Hong Kong
-legends, `488.0 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`)
-and `HK_Variants_ETS2_v0.1.scs` (`0.1.0`, `22` door, livery & sub-variant models,
-`1,191.9 MB`, `0` cross-mod unit collisions, built by
+`HK_Legends_ETS2_v0.1.scs` (`0.4.0`, `101` AI-source, Coaster & heritage Hong Kong
+legends, `490.1 MB`, `0` cross-mod unit collisions, built by `build_legends_pack.py`)
+and `HK_Variants_ETS2_v0.1.scs` (`0.2.0`, `22` door, livery & sub-variant models,
+`1,192.0 MB`, `0` cross-mod unit collisions, built by
 `build_legends_pack.py --pack variants`), totaling **163** Hong Kong buses and
 minibuses across KMB, CTB, NWFB, LWB, NLB, MTR Bus, GMB, RMB, AMS and
 School/Private. Run `audit_all_packs.py` to verify all three packs together, and
 use `prepare_test.py --with-legends --with-variants` to stage all packs together
-in an isolated ETS2 test profile.
+in an isolated ETS2 test profile (staged at
+`ets2_coach_test_0.7.0_legends_0.4.0_variants_0.2.0`).
 
 ## Crash investigation
 

@@ -23,6 +23,34 @@ SHADOW_NAME_RE = re.compile(r"(?:^|[\\/])(?:shadow|invisible)[^\\/]*\.o3d$|_shad
 STEER_EXCLUDE_RE = re.compile(r"column|supp|adjust|pedal|bat|wheelchair", re.IGNORECASE)
 STEER_NAME_RE = re.compile(r"strw|lenkrad|steering_wheel|str_whl|dash_str|nino\s+nakano", re.IGNORECASE)
 
+_SIBLING_TEX_INDEX: dict[str, Path] | None = None
+
+
+def _sibling_texture_index() -> dict[str, Path]:
+    """Lazily index texture files across installed OMSI 2 vehicle folders."""
+    global _SIBLING_TEX_INDEX
+    if _SIBLING_TEX_INDEX is not None:
+        return _SIBLING_TEX_INDEX
+    idx: dict[str, Path] = {}
+    if OMSI_VEHICLES.is_dir():
+        for veh in sorted(OMSI_VEHICLES.iterdir()):
+            if not veh.is_dir():
+                continue
+            for sub in ("texture", "Texture", "model/texture"):
+                tdir = veh / sub
+                if not tdir.is_dir():
+                    continue
+                for f in sorted(tdir.rglob("*")):
+                    if f.is_file() and f.suffix.lower() in (".tga", ".dds", ".bmp", ".png", ".jpg"):
+                        idx.setdefault(f.name.lower(), f)
+    _SIBLING_TEX_INDEX = idx
+    return idx
+
+
+def max_legal_collision_width(key: str) -> float:
+    """HK legal body width ceiling to avoid wing-mirror phantom collisions."""
+    return 2.15 if "coaster" in key.lower() else 2.58
+
 
 def mesh_blocks(cfg: Path) -> list[dict]:
     lines = read_text(cfg).splitlines()
@@ -228,6 +256,17 @@ def make_builder(bus_file: Path, cfg: Path, key: str):
                 for ext in (".tga", ".dds", ".bmp", ".png", ".jpg"):
                     candidates.append(d / stem_path.with_suffix(ext))
             src = next((p for p in candidates if p.is_file()), None)
+            if src is None:
+                # Fallback across sibling installed OMSI vehicle texture packs (case-insensitive).
+                sib = _sibling_texture_index()
+                leaf = Path(norm_name).name.lower()
+                src = sib.get(leaf)
+                if src is None:
+                    leaf_stem = Path(leaf).stem
+                    for ext in (".tga", ".dds", ".bmp", ".png", ".jpg"):
+                        if leaf_stem + ext in sib:
+                            src = sib[leaf_stem + ext]
+                            break
         img = None
         if src:
             try:
@@ -410,7 +449,7 @@ def export(bus_file: Path, key: str) -> dict:
     builder.write_model("coach", body, locators=locators,
                         variants={chassis_variant: {"cab": 0, "chs": 1}, "bus_cab": {"cab": 1, "chs": 0}})
     builder.write_model("interior", body, part="base", offset=eye)
-    collision_width = collision_bounds[0][1] - collision_bounds[0][0]
+    collision_width = min(collision_bounds[0][1] - collision_bounds[0][0], max_legal_collision_width(key))
     collision_bottom, collision_top = collision_bounds[1]
     collision_height = collision_top - collision_bottom
     collision_length = collision_bounds[2][1] - collision_bounds[2][0]
