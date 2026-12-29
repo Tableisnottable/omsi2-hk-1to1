@@ -6,8 +6,8 @@ Generates a standalone **1:1 scale** (`NormalScale = 1`, `CityScale = 1`), left-
 
 - **Generated, round-trip verified & BFS-checked** (`HK_TsingYi_ETS2_Map_v0.3.scs`, `3.96 MB`, uncompressed ZIP `.scs`, via `GoldenSliceBuilder.cs`):
   - **`624` compatible degree-2 OSM chains merged** (`1,420` → `796` continuous drivable chains; `0` skipped) and **`3,175` ground nodes smoothed** (damps Skadi high-rise radar spikes)
-  - `5,020` road segments / `5,981` nodes across `4` ETS2 sectors (`20` sector files), `103` merged bridge chains
-  - **`13` ground two-way OSM T-junctions** matched to stock `prefab.273` (`r1_x_r1_t_narrow_tmpl`, `shoulder_a` / `def_dk`, `LeftHandTraffic = true`), with **`20/39` arms wired node-UID-to-node-UID** (19 skipped where two-way chain polarity opposed the prefab arm — reversing two-way chains is the next polish step)
+  - `5,020` road segments / `5,964` nodes across `4` ETS2 sectors (`20` sector files), `103` merged bridge chains
+  - **`13` ground two-way OSM T-junctions** matched to stock `prefab.273` (`r1_x_r1_t_narrow_tmpl`, `shoulder_a` / `def_dk`, `LeftHandTraffic = true`), with `16` two-way chains oriented so **`37/39` arms are wired node-UID-to-node-UID** (`2` skipped where both ends of one chain face opposing double-ended prefab polarity)
   - **`5/5` BFS-verified connected Tsing Yi Hub spine** (`y = 26.56 m`, linked node-UID-to-node-UID via `Prefab.AppendRoad()` + `Attach()`):
     - Player garage (`prefab.43002`, linked to `city.tsingyi`, includes fuel pump & buy point)
     - Bus station (`prefab.1bus`, `BusStation` spawn linked to `city.tsingyi`)
@@ -15,11 +15,11 @@ Generates a standalone **1:1 scale** (`NormalScale = 1`, `CityScale = 1`), left-
   - **Calm harbour sea plane (`y = 0.0 m`, `terrain_mat.wtr_tran_15`) + dark seabed (`y = -2.5 m`, `"0"`)**: `64 + 64` `BezierPatch` tiles (`800 m × 800 m`)
   - All `road_look` tokens (`ger16`, `ger13`, `ger5`, `ger2`, `ger14`, `ger11`, `ger9`, `ger7`, `ger1`) plus real `Variant` / `Look` / `Material = "0"` / `ViewDistance = 950` defaults verified directly against installed ETS2 `1.62.4.2` `def.scs` and `base_map.scs` sectors (`inspect-sample`)
   - Custom country definition `country.data.hongkong` (`country_id: 200`, `leftside_traffic: true`, `time_zone: 480` HKT) and city area `city.tsingyi`
-  - Re-deserialized cleanly via `TruckLib.ScsMap.Map.Open()` (`roundtrip_verified: true`, `hub_bfs_connected: "5/5"`)
+  - Re-deserialized cleanly via `TruckLib.ScsMap.Map.Open()` (`roundtrip_verified: true`, `hub_bfs_connected: "5/5"`, `37/39` T-junction arms verified)
   - Also verified via `TruckLib.HashFs` that all **11/11 external `@include` targets** referenced by the Hong Kong Bus Conversion Pack exist inside installed `def.scs` and `dlc_bus.scs`.
 - **Not yet verified in-game (`runtime_verified: false`)**:
   - Needs ETS2 Map Editor (`Open HK Tsing Yi Map Editor.cmd`, `-edit hk_tsingyi`) → **Map > Recompute map (`F8`)** to rebuild bounding boxes/sector metadata and inspect visuals.
-  - Known v0.3 limitations: tunnels omitted; hub spine is not yet spliced into Tsing King Road; 19/39 T-junction arms still need two-way chain reversal to attach; no buildings, HK road markings, or bilingual signage yet.
+  - Known v0.3 limitations: tunnels omitted; hub spine is not yet spliced into Tsing King Road; 2/39 T-junction arms still face double-ended same-polarity conflicts; no buildings, HK road markings, or bilingual signage yet.
 
 ## Rebuild Commands
 
