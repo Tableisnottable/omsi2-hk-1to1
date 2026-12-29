@@ -475,12 +475,16 @@ def restore_tunnels(root, pbf, *, min_length=150.0, allow_subsea=True,
             continue
 
         # Instantiate any new seamless seabed tiles before adding splines
+        use_native_water = (folder / 'texture' / 'water.tga').is_file()
         for tx, ty in missing_tks:
             nm = f'tile_{tx}_{ty}.map'
-            lines = ['[version]', '14', '[terrain]', '', '[variable_terrain]', '',
-                     '[object]', '0', r'Sceneryobjects\HK_Full\water.sco', str(next_id),
-                     '0.00000', '0.00000', '0.00000', '0.000000', '0', '0', '0', '']
-            next_id += 1
+            lines = ['[version]', '14', '[terrain]', '', '[variable_terrain]', '']
+            if not use_native_water:
+                lines += ['[object]', '0', r'Sceneryobjects\HK_Full\water.sco', str(next_id),
+                          '0.00000', '0.00000', '0.00000', '0.000000', '0', '0', '0', '']
+                next_id += 1
+            else:
+                (folder / (nm + '.water')).write_bytes(struct.pack('<I4f', 1, -0.4, -0.4, -0.4, -0.4))
             tile_map[(tx, ty)] = nm
             tile_data[(tx, ty)] = (folder / nm, lines)
             (folder / (nm + '.terrain')).write_bytes(struct.pack('<I3721f', 60, *([SEABED_Z] * 3721)))
@@ -552,9 +556,14 @@ def restore_tunnels(root, pbf, *, min_length=150.0, allow_subsea=True,
         if (objects / (stem + '.sco')).exists():
             stem = f'tunnel_{tx}_{ty}_auto'
         builder['mesh'](objects / 'model' / (stem + '.x'), verts, faces, 'tunnel_panels.bmp')
-        builder['text'](objects / (stem + '.sco'), ['[friendlyname]', stem, '[groups]', 2,
-                        'Hong Kong', 'Tunnels', '[fixed]', '[absheight]', '[nocollision]',
-                        '[mesh]', 'model\\' + stem + '.x'])
+        sco_lines = ['[friendlyname]', stem, '[groups]', 2,
+                     'Hong Kong', 'Tunnels', '[fixed]', '[absheight]', '[nocollision]']
+        if (objects / 'texture' / 'night' / 'tunnel_panels.bmp').is_file():
+            sco_lines += ['[NightMapMode]', 0]
+        sco_lines += ['[mesh]', 'model\\' + stem + '.x']
+        if (objects / 'texture' / 'night' / 'tunnel_panels.bmp').is_file():
+            sco_lines += ['[matl]', 'tunnel_panels.bmp', 0, '[matl_nightmap]', r'night\tunnel_panels.bmp']
+        builder['text'](objects / (stem + '.sco'), sco_lines)
         tile_data[(tx, ty)][1].extend(['', '[object]', '0', 'Sceneryobjects\\HK_Full\\' + stem + '.sco',
                                        str(next_id + i), '0', '0', '0', '0', '0', '0', '0', ''])
         dirty_tiles.add((tx, ty))
@@ -618,10 +627,7 @@ def clear_overlapping_podiums(objects, roads_list, text_writer, *, tiles=None):
 
     cleared = []
     for (tx, ty), segs in sorted(by_tile.items()):
-        for k in range(8):
-            path = objects / 'model' / f'buildings_{tx}_{ty}_{k}.x'
-            if not path.is_file():
-                continue
+        for path in sorted((objects / 'model').glob(f'buildings_{tx}_{ty}_*.x')):
             lines, verts, blocks = _parse_building_blocks(path)
             modified = False
             for first, stop, cnt, base, top in blocks:
@@ -645,7 +651,7 @@ def clear_overlapping_podiums(objects, roads_list, text_writer, *, tiles=None):
                     verts[idx][2] = z
                     lines[idx + 7] = f'{x:.5f};{y:.5f};{z:.5f};' + lines[idx + 7][-1]
                 modified = True
-                cleared.append(dict(mesh=f'{tx}_{ty}_{k}', first_vertex=first, floor_m=round(floor, 2)))
+                cleared.append(dict(mesh=path.stem, first_vertex=first, floor_m=round(floor, 2)))
             if modified:
                 text_writer(path, lines)
     return cleared

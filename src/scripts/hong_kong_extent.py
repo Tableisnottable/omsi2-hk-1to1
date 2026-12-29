@@ -38,9 +38,10 @@ def read_boundary(path):
 
 
 class Terrain:
-    def __init__(self, folder, area, coast, boundary, tile_size):
+    def __init__(self, folder, area, coast, boundary, tile_size, *, dtm=None):
         self.area = area
         self.tile_size = tile_size
+        self.dtm = dtm
         self.boundary = shapely.transform(
             boundary, lambda xy: np.column_stack(((xy[:, 0] - area.west) * area.mx + tile_size,
                                                    (xy[:, 1] - area.south) * area.my + tile_size)))
@@ -95,6 +96,9 @@ class Terrain:
                 raise ValueError("Skadi void in Hong Kong terrain")
             a, b, c, d = corners
             result[mask] = np.maximum(0, (a*(1-u) + b*u)*(1-v) + (c*(1-u) + d*u)*v)
+        if getattr(self, "dtm", None) is not None:
+            dtm_h, dtm_ok = self.dtm.sample_latlon_array(lat, lon)
+            result = np.where(dtm_ok, dtm_h, result)
         return result
 
     @staticmethod
@@ -123,6 +127,10 @@ class Terrain:
 
     def at(self, x, y):
         lat, lon = self.area.unproject(x, y)
+        if getattr(self, "dtm", None) is not None:
+            dh = self.dtm.sample_latlon(lat, lon)
+            if dh is not None:
+                return dh
         if not 113 <= lon <= 115 or not 22 <= lat <= 23:
             raise ValueError("Hong Kong sample is outside the two cached DEM tiles")
         tile = 113 if lon < 114 else 114

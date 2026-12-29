@@ -18,6 +18,25 @@ When the optional asphalt set is used, the source is Dimitrios Savva's
 The map applies project-generated lane paint to derivatives of the material.
 Facade textures and the generic bus-stop sign are authored by the project.
 
+The `HK_Full` v3 visual pipeline uses the following additional CC0 datasets
+and open government elevation data:
+
+- **Hong Kong Lands Department Digital Terrain Model (DTM) 5m Grid**:
+  [Whole_HK_DTM_5m.zip](https://www.landsd.gov.hk/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip)
+  via DATA.GOV.HK / Lands Department, HKSAR (Hong Kong 1980 Grid & HKPD),
+  used to replace roof-inflated DSM heights with bare-earth terrain elevations.
+  Re-attributed with full acknowledgement to the Lands Department, HKSAR
+  Government under its Open Data Terms of Use.
+- **Poly Haven CC0 PBR Textures** (1K Diffuse, OpenGL Normal, and ARM maps):
+  `asphalt_track`, `asphalt_02`, `brick_pavement_02`, `concrete_wall_001`,
+  `concrete_floor_worn_001`, `cliff_side`, `leafy_grass`, `brown_mud_leaves_01`,
+  `coast_sand_02`, `chinese_hackberry_bark`, `metal_plate_02`, and
+  `corrugated_iron_02` (<https://polyhaven.com/textures>, CC0 1.0).
+  Exact authors, URLs, and SHA-256 checksums are recorded in the local build
+  cache (`work/pbr-sources/manifest.json`). Hong Kong architectural facades,
+  nightmaps, foliage cutouts, road markings, and generic signage are
+  project-authored derivatives without third-party trademarks or logos.
+
 ## Tsing Yi development build
 
 `Build-TsingYi.py` uses the Geofabrik Hong Kong OpenStreetMap extract

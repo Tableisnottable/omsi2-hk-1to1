@@ -120,6 +120,8 @@ class Source(osmium.SimpleHandler):
         self.regional = regional
         self.full = full
         self.roads=[]; self.buildings=[]; self.stops={}; self.coasts=[]; self.routes=[]
+        self.osm_trees=[]; self.osm_lamps=[]; self.osm_signals=[]
+        self.forest_polys=[]; self.beach_polys=[]
 
     def node(self, node):
         if not node.location.valid() or not self.selection.contains(node.lat, node.lon):
@@ -131,10 +133,21 @@ class Source(osmium.SimpleHandler):
         if is_bus_stop or is_pt_stop:
             self.stops[node.id] = {'osm_id':node.id, 'lat':node.lat, 'lon':node.lon,
                                    'tags':dict(tags), 'primary_stop':is_bus_stop}
+        elif tags.get('natural') == 'tree':
+            self.osm_trees.append(self.selection.project(node.lat, node.lon))
+        elif tags.get('highway') == 'street_lamp':
+            self.osm_lamps.append(self.selection.project(node.lat, node.lon))
+        elif tags.get('highway') == 'traffic_signals':
+            self.osm_signals.append(self.selection.project(node.lat, node.lon))
 
     def way(self, way):
         tags = dict(way.tags)
-        relevant = tags.get('highway') in ROAD_TYPES or 'building' in tags or tags.get('natural') == 'coastline'
+        is_forest = (tags.get('natural') in ('wood', 'scrub')
+                     or tags.get('landuse') in ('forest', 'grass', 'meadow', 'recreation_ground')
+                     or tags.get('leisure') in ('park', 'garden'))
+        is_beach = tags.get('natural') in ('beach', 'sand', 'shingle')
+        relevant = (tags.get('highway') in ROAD_TYPES or 'building' in tags
+                    or tags.get('natural') == 'coastline' or is_forest or is_beach)
         if not relevant or not all(n.location.valid() for n in way.nodes):
             return
         points = [(n.lat, n.lon) for n in way.nodes]
@@ -152,6 +165,11 @@ class Source(osmium.SimpleHandler):
             self.roads.append(item)
         if 'building' in tags and tags['building'] not in ('no','construction'):
             self.buildings.append(item)
+        if len(points) >= 4 and points[0] == points[-1]:
+            if is_forest:
+                self.forest_polys.append(item['points'])
+            elif is_beach:
+                self.beach_polys.append(item['points'])
 
     def relation(self, relation):
         if self.regional and not self.full:
@@ -212,8 +230,9 @@ def coast_mask(chains, dem):
 
 
 class DEM:
-    def __init__(self,path,unproject):
+    def __init__(self,path,unproject,*,dtm=None):
         self.unproject = unproject
+        self.dtm = dtm
         with gzip.open(path,'rb') as f:
             self.data=f.read()
         self.n=math.isqrt(len(self.data)//2)
@@ -222,6 +241,10 @@ class DEM:
 
     def at(self,x,y):
         lat,lon=self.unproject(x,y)
+        if self.dtm is not None:
+            dh = self.dtm.sample_latlon(lat, lon)
+            if dh is not None:
+                return dh
         fx=max(0.,min(self.n-1.000001,(lon-114)*(self.n-1)))
         fy=max(0.,min(self.n-1.000001,(23-lat)*(self.n-1)))
         ix,iy=int(fx),int(fy); u,v=fx-ix,fy-iy
@@ -256,11 +279,97 @@ def road_profile(tags):
     return width,lanes,forward,oneway
 
 
-def spline_file(path,width,lanes,forward,oneway):
+def spline_file(path,width,lanes,forward,oneway,*,v3=False,bridge=False,highway=''):
     half=width/2
-    lines=['[heightprofile]',-half,half,'0.08','0.08','', '[texture]','asphalt.bmp','',
-           '[profile]',0,'[profilepnt]',-half,'0.08',0,'0.125',
-           '[profilepnt]',half,'0.08',1,'0.125','']
+    if not v3:
+        lines=['[heightprofile]',-half,half,'0.08','0.08','', '[texture]','asphalt.bmp','',
+               '[profile]',0,'[profilepnt]',-half,'0.08',0,'0.125',
+               '[profilepnt]',half,'0.08',1,'0.125','']
+    else:
+        is_exp = highway in ('motorway','motorway_link','trunk','trunk_link')
+        tex0 = 'asphalt.bmp'
+        # Slot 0: carriageway asphalt (+[wet] for rain reflections in openOMSI 0.3.52)
+        # Slot 1: HK brick sidewalk paving
+        # Slot 2: concrete kerb / Jersey barrier / bridge box girder
+        lines=['[heightprofile]',-half,half,'0.08','0.08','',
+               '[texture]',tex0,'[wet]','',
+               '[texture]','hk_sidewalk.bmp','',
+               '[texture]','hk_concrete.bmp','',
+               '[profile]',0,
+               '[profilepnt]',-half,'0.08',0,'0.125',
+               '[profilepnt]',half,'0.08',1,'0.125','']
+        if bridge:
+            # Solid concrete bridge deck parapet + fascia + closed underside box girder
+            pw = 0.42
+            ph = 1.12
+            gd = -1.55
+            for sign in (-1, 1):
+                a, b = sign * half, sign * (half + pw)
+                if sign > 0:
+                    pts = [(a,'0.08',0.0),(a,f'{ph:.2f}',0.18),(b,f'{ph:.2f}',0.26),(b,f'{gd:.2f}',0.65)]
+                else:
+                    pts = [(b,f'{gd:.2f}',0.65),(b,f'{ph:.2f}',0.26),(a,f'{ph:.2f}',0.18),(a,'0.08',0.0)]
+                lines += ['[profile]',2]
+                for x,z,u in pts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.125']
+                lines += ['']
+            # Underside soffit closing the box girder bottom (visible from underneath flyovers!)
+            lines += ['[profile]',2,
+                      '[profilepnt]',f'{half+pw:.3f}',f'{gd:.2f}',0.0,'0.125',
+                      '[profilepnt]',f'{-(half+pw):.3f}',f'{gd:.2f}',1.0,'0.125','']
+        elif is_exp:
+            # Expressway marginal shoulder + concrete Jersey barrier + foundation skirt
+            sh_w = 0.55
+            for sign in (-1, 1):
+                e0 = sign * half
+                e1 = sign * (half + sh_w)
+                e2 = sign * (half + sh_w + 0.16)
+                e3 = sign * (half + sh_w + 0.46)
+                if sign > 0:
+                    pts = [(e0,'0.08',0.0),(e1,'0.08',0.12),(e2,'0.98',0.32),(e3,'0.98',0.42),(e3,'-0.65',0.75)]
+                else:
+                    pts = [(e3,'-0.65',0.75),(e3,'0.98',0.42),(e2,'0.98',0.32),(e1,'0.08',0.12),(e0,'0.08',0.0)]
+                lines += ['[profile]',2]
+                for x,z,u in pts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.125']
+                lines += ['']
+        elif highway != 'service':
+            # Urban road: raised granite kerbstone + tiled HK brick footpath + drop skirt
+            kerb_w = 0.22
+            sw_w = 1.9 if width >= 6.8 else 1.25
+            for sign in (-1, 1):
+                k0 = sign * half
+                k1 = sign * (half + 0.04)
+                k2 = sign * (half + kerb_w)
+                s1 = sign * (half + kerb_w + sw_w)
+                # Concrete kerbstone face & top edge
+                if sign > 0:
+                    kpts = [(k0,'0.08',0.0),(k1,'0.23',0.2),(k2,'0.23',0.4)]
+                    spts = [(k2,'0.23',0.0),(s1,'0.23',sw_w/2.2)]
+                    dpts = [(s1,'0.23',0.0),(s1,'-0.65',0.35)]
+                else:
+                    kpts = [(k2,'0.23',0.4),(k1,'0.23',0.2),(k0,'0.08',0.0)]
+                    spts = [(s1,'0.23',sw_w/2.2),(k2,'0.23',0.0)]
+                    dpts = [(s1,'-0.65',0.35),(s1,'0.23',0.0)]
+                lines += ['[profile]',2]
+                for x,z,u in kpts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.18']
+                lines += ['', '[profile]',1]
+                for x,z,u in spts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.42']
+                lines += ['', '[profile]',2]
+                for x,z,u in dpts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.18']
+                lines += ['']
+        else:
+            # Narrow service road: subtle concrete lip & drop skirt
+            for sign in (-1, 1):
+                e0, e1 = sign * half, sign * (half + 0.35)
+                pts = [(e0,'0.08',0.0),(e1,'0.14',0.2),(e1,'-0.55',0.5)] if sign > 0 else [(e1,'-0.55',0.5),(e1,'0.14',0.2),(e0,'0.08',0.0)]
+                lines += ['[profile]',2]
+                for x,z,u in pts:
+                    lines += ['[profilepnt]',f'{x:.3f}',z,f'{u:.3f}','0.18']
+                lines += ['']
     lane_width=width/lanes
     for lane in range(lanes):
         # Along a forward OSM way the left side is negative spline x.
@@ -282,6 +391,9 @@ def main():
     parser.add_argument('--region',help='Regional map suffix, using ASCII letters, digits and underscores')
     parser.add_argument('--full-hk',action='store_true',help='Build one Hong Kong-wide map from the administrative boundary and both Skadi tiles')
     parser.add_argument('--with-tunnels',action='store_true',help='Restore coordinate-matched tunnel=yes bores (land & subsea) inside --full-hk')
+    parser.add_argument('--v3-visuals',action='store_true',help='Build HK v3 PBR materials, kerbs/sidewalks/viaducts, 12 facades+nightmaps, terrain splatting, native water & streetscape')
+    parser.add_argument('--max-forest-trees',type=int,default=8500,help='Cap scattered forest/park trees for --v3-visuals')
+    parser.add_argument('--dtm-dir',type=Path,help='Optional LandsD 5m DTM directory containing hk_dtm_5m.npy/.json (auto-used with --v3-visuals when present)')
     parser.add_argument('--asphalt-material',type=Path,help='Folder with asphalt.bmp, asphalt_normal_gl.png and asphalt_rough.png')
     args=parser.parse_args()
     root=args.root.resolve(); inputs=(args.inputs or root/'work'/'tsingyi-inputs').resolve()
@@ -325,8 +437,14 @@ def main():
     spec=importlib.util.spec_from_file_location('geometry',Path(__file__).with_name('Convert-OsmToMap.py'))
     geometry=importlib.util.module_from_spec(spec); spec.loader.exec_module(geometry)
     print('Reading territory-wide OSM source ...',flush=True)
+    dtm = None
+    dtm_dir = args.dtm_dir or (Path(__file__).resolve().parents[2]/'work'/'landsd-dtm' if args.v3_visuals else None)
+    if dtm_dir and (dtm_dir/'hk_dtm_5m.npy').is_file() and (dtm_dir/'hk_dtm_5m.json').is_file():
+        from hk_dtm import LandsDDTM
+        dtm = LandsDDTM(dtm_dir)
+        print(f'Using official LandsD 5m bare-earth DTM from {dtm_dir}', flush=True)
     source=Source(area,regional,full); source.apply_file(str(source_path),locations=True,idx='flex_mem')
-    dem=Terrain(inputs,area,source.coasts,boundary,TILE) if full else DEM(dem_paths[0],unproject)
+    dem=Terrain(inputs,area,source.coasts,boundary,TILE,dtm=dtm) if full else DEM(dem_paths[0],unproject,dtm=dtm)
     coast=[] if regional else island_ring(source.coasts,project(22.345,114.100))
     print(f'{label}: {len(source.roads)} candidate road ways',flush=True)
     work=root/'work'; work.mkdir(parents=True,exist_ok=True)
@@ -426,8 +544,14 @@ def main():
             graph[a].append((b,distance*.085)); graph[b].append((a,distance*.085))
             if is_bridge: bridge_nodes.update((a,b))
     for x,y in graph:
-        initial[(x,y)]=statistics.median(dem.at(x+dx,y+dy) for dx in (-25.,0.,25.) for dy in (-25.,0.,25.))+.12
-        if (x,y) in bridge_nodes: initial[(x,y)]=max(initial[(x,y)]+3.,12.)
+        if dtm is not None:
+            initial[(x,y)]=statistics.median(dem.at(x+dx,y+dy) for dx in (-8.,0.,8.) for dy in (-8.,0.,8.))+.12
+            if (x,y) in bridge_nodes:
+                over_sea = not on_land(x,y)
+                initial[(x,y)]=max(initial[(x,y)]+(12.0 if over_sea else 6.2), 14.0 if over_sea else 8.2)
+        else:
+            initial[(x,y)]=statistics.median(dem.at(x+dx,y+dy) for dx in (-25.,0.,25.) for dy in (-25.,0.,25.))+.12
+            if (x,y) in bridge_nodes: initial[(x,y)]=max(initial[(x,y)]+3.,12.)
     # DEM noise and abrupt changes in OSM vertex spacing can still force a
     # full grade-cap reversal between adjacent short splines. Low-pass the
     # target elevations over connected road nodes before applying the hard
@@ -471,11 +595,25 @@ def main():
         if tags.get('oneway') == '-1':
             pts=list(reversed(pts))
         width,lanes,forward,oneway=road_profile(tags)
-        profile=(width,lanes,forward,oneway)
-        name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}.sli'
-        profiles[name]=profile
-        segments=[]
         is_bridge=tags.get('bridge') not in (None,'no')
+        hw_tag=tags.get('highway','')
+        if args.v3_visuals:
+            if is_bridge:
+                name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}_br.sli'
+                profiles[name]=(width,lanes,forward,oneway,True,True,hw_tag)
+            elif hw_tag in ('motorway','motorway_link','trunk','trunk_link'):
+                name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}_ex.sli'
+                profiles[name]=(width,lanes,forward,oneway,True,False,hw_tag)
+            elif hw_tag == 'service':
+                name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}_sv.sli'
+                profiles[name]=(width,lanes,forward,oneway,True,False,hw_tag)
+            else:
+                name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}.sli'
+                profiles[name]=(width,lanes,forward,oneway,True,False,hw_tag)
+        else:
+            name=f'road_{width:.1f}_{lanes}_{forward}_{int(oneway)}.sli'
+            profiles[name]=(width,lanes,forward,oneway,False,False,hw_tag)
+        segments=[]
         tunnel_val=tags.get('tunnel')
         is_tunnel=tunnel_val not in (None,'no')
         is_passage=full and tunnel_val in ('building_passage','covered')
@@ -511,7 +649,7 @@ def main():
                           'x':x0,'y':y0,'z':z0,'heading':math.degrees(math.atan2(x1-x0,y1-y0))%360,
                           'length':length,'grade':max(-8.5,min(8.5,(z1-z0)/length*100)) if full else (z1-z0)/length*100,'tile':(tx,ty),'end':(tx*TILE+x1,ty*TILE+y1),
                           'start':(gx,gy),'osm_way':way['id'],'name':tags.get('name:en',tags.get('name','')),
-                          'bridge':is_bridge,'passage':is_passage,'width':width,'z1':z1}
+                          'bridge':is_bridge,'passage':is_passage,'width':width,'z1':z1,'highway':hw_tag}
                     nextid+=1
                     _,tile=tile_for(gx+(x1-x0)/2,gy+(y1-y0)/2)
                     tile['roads'].append(road); pieces.append((t0,road)); road_segments.append(road)
@@ -525,8 +663,14 @@ def main():
         if is_bridge and segments:
             elevated+=1
             diagnostics.append({'osm_way':way['id'],'issue':'bridge_height_estimated','name':tags.get('name:en',tags.get('name',''))})
-    for name,profile in profiles.items():
-        spline_file(splines/name,*profile)
+    if full and args.with_tunnels and args.v3_visuals:
+        # Ensure standard tunnel bore lane profiles always exist even when surface roads use _ex.sli
+        for w, ln in ((3.8, 1), (7.0, 2), (10.2, 3), (13.5, 4)):
+            pname = f'road_{w:.1f}_{ln}_{ln}_1.sli'
+            profiles.setdefault(pname, (w, ln, ln, True, True, False, 'service'))
+    for name,prof in profiles.items():
+        w,ln,fw,ow,use_v3,is_br,hw_t=prof
+        spline_file(splines/name,w,ln,fw,ow,v3=use_v3,bridge=is_br,highway=hw_t)
     # Compute texture offset phase in memory (avoids re-reading 17k UTF-16 tiles later).
     by_road_id = {r['id']: r for r in road_segments}
     for r in road_segments:
@@ -572,40 +716,93 @@ def main():
     # Buildings may cross tile edges; retaining the complete footprint avoids
     # deleting every building that happens to straddle an artificial tile grid.
     building_count=0
-    for building in source.buildings:
+    cleared_passage_podiums=0
+    passage_cells=defaultdict(list)
+    if args.v3_visuals:
+        from hk_buildings import build_building_geometry, classify_building_facade, write_tile_buildings
+        from shapely.geometry import Polygon as _ShPoly, LineString as _ShLine
+        for r in road_segments:
+            if r.get('passage'):
+                pp = _ShLine([r['start'], r['end']]).buffer(r['width']/2+0.5, cap_style=2)
+                pz = max(r['z'], r['z1'])+5.5
+                minx, miny, maxx, maxy = pp.bounds
+                for bx in range(math.floor(minx/50), math.floor(maxx/50)+1):
+                    for by in range(math.floor(miny/50), math.floor(maxy/50)+1):
+                        passage_cells[(bx,by)].append((pp, pz))
+    for b_idx, building in enumerate(source.buildings, 1):
+        if b_idx % 25000 == 0:
+            print(f'  processed {b_idx}/{len(source.buildings)} buildings ...', flush=True)
         pts=building['points']; cx=sum(p[0] for p in pts)/len(pts); cy=sum(p[1] for p in pts)/len(pts)
         if full and not dem.inside(cx,cy): continue
         if regional and not area.contains(*unproject(cx,cy)): continue
-        if not on_land(cx,cy) or geometry.polygon_area(pts)<9: continue
+        barea=geometry.polygon_area(pts)
+        if not on_land(cx,cy) or barea<9: continue
         tags=building['tags']; height=10.
         try:
             height=float(tags['height'].replace(' m','')) if 'height' in tags else float(tags.get('building:levels',3))*3.2
         except ValueError: pass
         height=max(3.,min(500.,height)); key,tile=tile_for(cx,cy)
         local=[(x-key[0]*TILE,y-key[1]*TILE) for x,y in pts]
-        vertices,triangles=geometry.building_footprint_mesh(local,height)
-        if not triangles: continue
         z=min(dem.at(x,y) for x,y in pts)
-        vertices=[(v[0],v[1],v[2]+z,*v[3:]) for v in vertices]
-        _,texture=geometry.BUILDING_MATERIALS.get(tags.get('building'),geometry.DEFAULT_BUILDING_MATERIAL)
-        tile['buildings'][texture].append((vertices,triangles))
-        building_count+=1
+        if args.v3_visuals:
+            # Clear building podium bases intersecting building_passage roads via 50m spatial index
+            if passage_cells:
+                xs_b = [p[0] for p in pts]; ys_b = [p[1] for p in pts]
+                candidates = []
+                seen_pp = set()
+                for bx in range(math.floor(min(xs_b)/50), math.floor(max(xs_b)/50)+1):
+                    for by in range(math.floor(min(ys_b)/50), math.floor(max(ys_b)/50)+1):
+                        for item in passage_cells.get((bx,by), ()):
+                            if id(item) not in seen_pp:
+                                seen_pp.add(id(item))
+                                candidates.append(item)
+                if candidates:
+                    bp=_ShPoly(pts)
+                    if not bp.is_valid:
+                        bp=bp.buffer(0)
+                    for pp, pz in candidates:
+                        if bp.intersects(pp) and bp.intersection(pp).area > 0.1 and z < pz:
+                            delta = pz - z
+                            z = pz
+                            height = max(2.5, height - delta)
+                            cleared_passage_podiums += 1
+                            break
+            wall_tex, add_podium = classify_building_facade(tags, height, barea, building['id'])
+            geom = build_building_geometry(local, z, height, wall_tex, add_podium)
+            if not geom: continue
+            for tex_name, parts in geom.items():
+                tile['buildings'][tex_name].extend(parts)
+            building_count+=1
+        else:
+            vertices,triangles=geometry.building_footprint_mesh(local,height)
+            if not triangles: continue
+            vertices=[(v[0],v[1],v[2]+z,*v[3:]) for v in vertices]
+            _,texture=geometry.BUILDING_MATERIALS.get(tags.get('building'),geometry.DEFAULT_BUILDING_MATERIAL)
+            tile['buildings'][texture].append((vertices,triangles))
+            building_count+=1
     for key,tile in list(tiles.items()):
-        sco=['[friendlyname]',f'{label} buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong',label,'[absheight]']
-        for i,(texture,parts) in enumerate(sorted(tile['buildings'].items())):
-            vertices=[]; triangles=[]
-            for verts,tris in parts:
-                offset=len(vertices); vertices.extend(verts)
-                triangles.extend((a+offset,c+offset,b+offset) for a,b,c in tris)
-            filename=f'buildings_{key[0]}_{key[1]}_{i}.x'
-            mesh(models/filename,vertices,triangles,texture)
-            sco+=['[mesh]',f'model\\{filename}','[collision_mesh]',f'model\\{filename}']
-        if tile['buildings']:
-            filename=f'buildings_{key[0]}_{key[1]}.sco'; text(objects/filename,sco)
-            object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{filename}')
-            tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
-    cleared_passage_podiums = 0
-    if full and passage_ways:
+        if args.v3_visuals:
+            if tile['buildings']:
+                filename = write_tile_buildings(objects, models, key, label, tile['buildings'])
+                tile['buildings'].clear()
+                if filename:
+                    object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{filename}')
+                    tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
+        else:
+            sco=['[friendlyname]',f'{label} buildings {key[0]} {key[1]}','[groups]',2,'Hong Kong',label,'[absheight]']
+            for i,(texture,parts) in enumerate(sorted(tile['buildings'].items())):
+                vertices=[]; triangles=[]
+                for verts,tris in parts:
+                    offset=len(vertices); vertices.extend(verts)
+                    triangles.extend((a+offset,c+offset,b+offset) for a,b,c in tris)
+                filename=f'buildings_{key[0]}_{key[1]}_{i}.x'
+                mesh(models/filename,vertices,triangles,texture)
+                sco+=['[mesh]',f'model\\{filename}','[collision_mesh]',f'model\\{filename}']
+            if tile['buildings']:
+                filename=f'buildings_{key[0]}_{key[1]}.sco'; text(objects/filename,sco)
+                object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{filename}')
+                tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
+    if full and passage_ways and not args.v3_visuals:
         from build_tunnels import clear_overlapping_podiums
         passage_roads = [
             dict(a=(*r['start'], r['z']), b=(*r['end'], r['z1']),
@@ -614,6 +811,7 @@ def main():
             for r in road_segments if r.get('passage')
         ]
         cleared_passage_podiums = len(clear_overlapping_podiums(objects, passage_roads, text))
+    if cleared_passage_podiums:
         print(f'Cleared {cleared_passage_podiums} building podiums over {passage_ways} building_passage ways', flush=True)
 
     # A visible custom pole is also a native bus-stop object. Use English names
@@ -647,7 +845,7 @@ def main():
         surface=road_surface(x,y)
         z=surface[2] if surface else terrain_height(x,y)
         oid,key=object_at(x,y,z,f'Sceneryobjects\\{asset}\\bus_stop.sco',[name,'30','0','0'])
-        stop_ids[sid]=oid; stop_records.append({**stop,'name':name,'object_id':oid,'tile':key})
+        stop_ids[sid]=oid; stop_records.append({**stop,'name':name,'x':x,'y':y,'object_id':oid,'tile':key})
     if full and pt_added:
         print(f'Recovered {pt_added} additional public_transport bus stops (deduped 6m)', flush=True)
 
@@ -697,11 +895,38 @@ def main():
         text(objects/sco,['[friendlyname]',f'{label} Water','[groups]',2,'Hong Kong',label,
                           '[absheight]','[nocollision]','[mesh]',f'model\\{filename}'])
         return sco
-    shared_water=write_water('water') if full else None
-    for key,tile in list(tiles.items()):
-        sco=shared_water or write_water(f'water_{key[0]}_{key[1]}')
-        object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{sco}')
-        tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
+    if args.v3_visuals:
+        from hk_materials import build_all_materials
+        from hk_streetscape import author_streetscape_assets, place_streetscape
+        from hk_terrain_paint import groundtex_cfg_lines, paint_terrain_and_water
+        print('Building v3 CC0-backed PBR materials, facades & nightmaps ...', flush=True)
+        v3_mat_info = build_all_materials(stage, asset, set(profiles), r'road_([\d.]+)_(\d+)_(\d+)_[01]\.sli')
+        # Rewrite each v3 .sli texture slot 0 to its full-1K marked asphalt texture when generated
+        for pname in profiles:
+            base_stem = pname.replace('_br.sli','.sli').replace('_ex.sli','.sli').replace('_sv.sli','.sli')
+            marked_name = Path(base_stem).stem + '_marked.bmp'
+            if (splines/'texture'/marked_name).is_file():
+                sp = splines/pname
+                slines = sp.read_text(encoding='ascii').splitlines()
+                idx_t = slines.index('[texture]') + 1
+                slines[idx_t] = marked_name
+                sp.write_bytes(('\r\n'.join(slines)+'\r\n').encode('ascii'))
+        print('Authoring and placing HK v3 streetscape, trees, shelters & bridge piers ...', flush=True)
+        author_streetscape_assets(stage, asset, label)
+        # Re-add terrain tiles touched by streetscape before writing
+        street_stats = place_streetscape(
+            road_segments, stop_records,
+            source.osm_trees, source.osm_lamps, source.osm_signals, source.forest_polys,
+            terrain_height, object_at, asset,
+            max_forest_trees=args.max_forest_trees,
+        )
+        print(f'Streetscape placed: {street_stats}', flush=True)
+    else:
+        shared_water=write_water('water') if full else None
+        for key,tile in list(tiles.items()):
+            sco=shared_water or write_water(f'water_{key[0]}_{key[1]}')
+            object_at(key[0]*TILE+.001,key[1]*TILE+.001,0,f'Sceneryobjects\\{asset}\\{sco}')
+            tile['objects'][-1]['x']=tile['objects'][-1]['y']=0.
     order=sorted(tiles); indices={key:i for i,key in enumerate(order)}
     print(f'Writing {len(order)} tiles, {building_count} buildings, {len(stop_records)} stops ...',flush=True)
     for number,key in enumerate(order,1):
@@ -725,13 +950,28 @@ def main():
             heights=[terrain_height(key[0]*TILE+i*5.,key[1]*TILE+j*5.) for j in range(61) for i in range(61)]
             terrain=struct.pack('<I3721f',60,*heights)
         (mapdir/f'tile_{key[0]}_{key[1]}.map.terrain').write_bytes(terrain)
+    if args.v3_visuals:
+        roads_by_tile=defaultdict(list)
+        for r in road_segments:
+            roads_by_tile[r['tile']].append(r)
+        print('Painting multi-layer PBR terrain masks & native .map.water ...', flush=True)
+        paint_stats = paint_terrain_and_water(
+            mapdir, order, roads_by_tile,
+            [b['points'] for b in source.buildings],
+            source.forest_polys, source.beach_polys,
+            water_level=-0.4,
+        )
+        print(f'Terrain paint & water: {paint_stats}', flush=True)
     gl=['[name]',asset,'[friendlyname]',f'{label} 1:1 - development','[description]',
         f'Real OSM road and building foundation. Free-drive development map; see {"README.md" if regional else "TSING_YI.md"}.','[end]',
         '[version]',14,'[NextIDCode]',nextid,'[LHT]',
         '[moneysystem]','Money\\DM\\DM.cfg','[ticketpack]','TicketPacks\\Berlin_1\\Berlin_1.otp',
-        '[years]',1988,2099,'[standarddepot]',f'{label} Test','[groundtex]',
-        f'Sceneryobjects\\{asset}\\texture\\grass.bmp',f'Sceneryobjects\\{asset}\\texture\\grass_detail.bmp',0,1,60,
-        '[entrypoints]',len(entries)]
+        '[years]',1988,2099,'[standarddepot]',f'{label} Test']
+    if args.v3_visuals:
+        gl += groundtex_cfg_lines(asset)
+    else:
+        gl += ['[groundtex]',f'Sceneryobjects\\{asset}\\texture\\grass.bmp',f'Sceneryobjects\\{asset}\\texture\\grass_detail.bmp',0,1,60]
+    gl += ['[entrypoints]',len(entries)]
     for name,oid,key,heading in entries:
         tile=tiles[key]; index=next(i for i,o in enumerate(tile['objects']) if o['id']==oid); obj=tile['objects'][index]
         angle=math.radians(heading)/2
@@ -788,11 +1028,15 @@ def main():
         manifest['building_passage_ways']=passage_ways
         manifest['cleared_passage_podiums']=cleared_passage_podiums
         manifest['recovered_pt_stops']=pt_added
-        from hong_kong_visuals import upgrade
-        print('Applying shared Hong Kong road and streetscape materials ...',flush=True)
-        manifest['visual_assets'] = upgrade(stage, mesh, geometry.building_box_mesh,
-                                            skip_offsets=True, used_profiles=set(profiles),
-                                            road_segments=road_segments)
+        if args.v3_visuals:
+            manifest['visual_assets'] = {**v3_mat_info, 'streetscape': street_stats, 'terrain_paint': paint_stats}
+            manifest['elevation_source'] = 'LandsD 5m DTM (Whole_HK_DTM_5m.asc, HK1980 Grid/HKPD)' if dtm is not None else 'AWS Skadi DEM'
+        else:
+            from hong_kong_visuals import upgrade
+            print('Applying shared Hong Kong road and streetscape materials ...',flush=True)
+            manifest['visual_assets'] = upgrade(stage, mesh, geometry.building_box_mesh,
+                                                skip_offsets=True, used_profiles=set(profiles),
+                                                road_segments=road_segments)
         if args.asphalt_material and (args.asphalt_material/'material-manifest.json').is_file():
             shutil.copyfile(args.asphalt_material/'material-manifest.json', mapdir/'asphalt-material-source.json')
     elif regional:
