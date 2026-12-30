@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import heapq
 import json
 import math
 import struct
@@ -188,8 +189,8 @@ class HkBackboneExtractor(osmium.SimpleHandler):
             return
         if tags.get("area") == "yes" or tags.get("access") == "private":
             return
-        if tags.get("tunnel") in ("yes", "building_passage"):
-            return
+        tunnel_tag = (tags.get("tunnel") or "").strip().lower()
+        tunnel = tunnel_tag not in ("", "no", "false", "0")
         if not way.nodes or not all(n.location.valid() for n in way.nodes):
             return
         pts = [(n.ref, n.lat, n.lon) for n in way.nodes]
@@ -199,8 +200,8 @@ class HkBackboneExtractor(osmium.SimpleHandler):
             return
         oneway = parse_oneway(highway, tags.get("oneway"))
         lanes = max(1, min(6, parse_int_tag(tags.get("lanes")) or DEFAULT_LANES[highway]))
-        bridge = tags.get("bridge") not in (None, "no")
-        layer = parse_int_tag(tags.get("layer")) or (1 if bridge else 0)
+        bridge = (not tunnel) and (tags.get("bridge") not in (None, "no"))
+        layer = parse_int_tag(tags.get("layer")) or (-1 if tunnel else (1 if bridge else 0))
         if oneway == -1:
             pts = list(reversed(pts))
             eff_oneway = True
@@ -212,6 +213,7 @@ class HkBackboneExtractor(osmium.SimpleHandler):
             "oneway": eff_oneway,
             "lanes": lanes,
             "bridge": bridge,
+            "tunnel": tunnel,
             "layer": layer,
             "name": tags.get("name:en") or tags.get("name") or "",
             "ref": tags.get("ref") or "",
@@ -219,7 +221,130 @@ class HkBackboneExtractor(osmium.SimpleHandler):
         })
 
 
-def build_chain(pts, way, dem, min_seg_m=10.0, max_seg_m=150.0, max_grade=0.085) -> dict | None:
+def compute_tunnel_profiles(ways: list[dict], dem) -> tuple[dict[int, float], dict[int, float], set[int]]:
+    """Compute smooth portal-to-portal and subsea (-12m) elevations for tunnel way components."""
+    surface_nodes = {nid for w in ways if not w.get("tunnel") for nid, _, _ in w["pts"]}
+    tunnel_indices = [i for i, w in enumerate(ways) if w.get("tunnel")]
+    if not tunnel_indices:
+        return {}, {}, set()
+
+    node_to_tunnels: dict[int, list[int]] = {}
+    for idx in tunnel_indices:
+        for nid, _, _ in ways[idx]["pts"]:
+            node_to_tunnels.setdefault(nid, []).append(idx)
+
+    seen: set[int] = set()
+    node_base_y: dict[int, float] = {}
+    node_portal_dist: dict[int, float] = {}
+    subsea_way_indices: set[int] = set()
+
+    for start_idx in tunnel_indices:
+        if start_idx in seen:
+            continue
+        queue = [start_idx]
+        seen.add(start_idx)
+        comp_indices = []
+        while queue:
+            cur = queue.pop()
+            comp_indices.append(cur)
+            for nid, _, _ in ways[cur]["pts"]:
+                for nb in node_to_tunnels.get(nid, []):
+                    if nb not in seen:
+                        seen.add(nb)
+                        queue.append(nb)
+
+        coords: dict[int, tuple[float, float, float, float]] = {}
+        adj: dict[int, list[tuple[int, float]]] = {}
+        comp_nodes: set[int] = set()
+        edge_list: list[tuple[int, int, float]] = []
+        min_interior_dem = float("inf")
+
+        for w_idx in comp_indices:
+            pts = ways[w_idx]["pts"]
+            for nid, lat, lon in pts:
+                comp_nodes.add(nid)
+                if nid not in coords:
+                    px, pz = project_ets2(lat, lon)
+                    coords[nid] = (lat, lon, px, pz)
+            for (na, lata, lona), (nb, latb, lonb) in zip(pts, pts[1:]):
+                _, _, ax, az = coords[na]
+                _, _, bx, bz = coords[nb]
+                seg_len = max(1.0, math.hypot(bx - ax, bz - az))
+                adj.setdefault(na, []).append((nb, seg_len))
+                adj.setdefault(nb, []).append((na, seg_len))
+                edge_list.append((na, nb, seg_len))
+                steps = max(2, int(math.ceil(seg_len / 120.0)))
+                for s in range(1, steps):
+                    t = s / steps
+                    d_val = dem.sample(lata + (latb - lata) * t, lona + (lonb - lona) * t)
+                    if d_val < min_interior_dem:
+                        min_interior_dem = d_val
+
+        portals = {nid for nid in comp_nodes if nid in surface_nodes}
+        if not portals:
+            portals = {nid for nid in comp_nodes if len(adj.get(nid, ())) <= 1}
+            if not portals:
+                first_pts = ways[comp_indices[0]]["pts"]
+                last_pts = ways[comp_indices[-1]]["pts"]
+                portals = {first_pts[0][0], last_pts[-1][0]}
+
+        portal_y: dict[int, float] = {}
+        for pid in portals:
+            lat, lon, _, _ = coords[pid]
+            portal_y[pid] = max(3.0, dem.sample(lat, lon))
+
+        dist_map = {pid: 0.0 for pid in portals}
+        pq = [(0.0, pid) for pid in portals]
+        heapq.heapify(pq)
+        while pq:
+            d, u = heapq.heappop(pq)
+            if d > dist_map.get(u, float("inf")):
+                continue
+            for v, wlen in adj.get(u, ()):
+                nd = d + wlen
+                if nd < dist_map.get(v, float("inf")):
+                    dist_map[v] = nd
+                    heapq.heappush(pq, (nd, v))
+
+        mean_portal_y = sum(portal_y.values()) / len(portal_y)
+        base_y = {nid: (portal_y[nid] if nid in portals else mean_portal_y) for nid in comp_nodes}
+        for _ in range(40):
+            for nid in comp_nodes:
+                if nid in portals:
+                    continue
+                nbs = adj.get(nid, ())
+                if not nbs:
+                    continue
+                wsum = sum(1.0 / wlen for _, wlen in nbs)
+                base_y[nid] = sum(base_y[nb] / wlen for nb, wlen in nbs) / wsum
+
+        max_mid_dist = max(
+            (0.5 * (dist_map.get(na, 0.0) + dist_map.get(nb, 0.0) + seg_len) for na, nb, seg_len in edge_list),
+            default=0.0,
+        )
+        max_node_dist = max(dist_map.values(), default=0.0)
+        is_subsea = (min_interior_dem <= 0.5) and (max(max_node_dist, max_mid_dist) >= 120.0)
+        if is_subsea:
+            subsea_way_indices.update(comp_indices)
+
+        for nid in comp_nodes:
+            node_base_y[nid] = base_y[nid]
+            node_portal_dist[nid] = dist_map.get(nid, 0.0)
+
+    return node_base_y, node_portal_dist, subsea_way_indices
+
+
+def build_chain(
+    pts,
+    way,
+    dem,
+    min_seg_m=10.0,
+    max_seg_m=150.0,
+    max_grade=0.085,
+    tunnel_base_y: dict[int, float] | None = None,
+    tunnel_portal_dist: dict[int, float] | None = None,
+    is_subsea: bool = False,
+) -> dict | None:
     if len(pts) < 2:
         return None
     kept = [pts[0]]
@@ -237,25 +362,52 @@ def build_chain(pts, way, dem, min_seg_m=10.0, max_seg_m=150.0, max_grade=0.085)
     if len(kept) < 2:
         return None
 
+    is_tunnel = bool(way.get("tunnel"))
     dense = []
     for a, b in zip(kept, kept[1:]):
         ax, az = project_ets2(a[1], a[2])
         bx, bz = project_ets2(b[1], b[2])
         dist = math.hypot(bx - ax, bz - az)
-        if not dense:
-            dense.append((a[0], a[1], a[2], ax, az))
-        if dist > max_seg_m:
-            steps = int(math.ceil(dist / max_seg_m))
-            for s in range(1, steps):
-                t = s / steps
-                lat = a[1] + (b[1] - a[1]) * t
-                lon = a[2] + (b[2] - a[2]) * t
-                px, pz = project_ets2(lat, lon)
-                dense.append((None, lat, lon, px, pz))
-        dense.append((b[0], b[1], b[2], bx, bz))
+        if is_tunnel and tunnel_base_y is not None and tunnel_portal_dist is not None:
+            ya = tunnel_base_y.get(a[0], max(3.0, dem.sample(a[1], a[2])))
+            yb = tunnel_base_y.get(b[0], max(3.0, dem.sample(b[1], b[2])))
+            da = tunnel_portal_dist.get(a[0], 0.0)
+            db = tunnel_portal_dist.get(b[0], 0.0)
+            if not dense:
+                y0 = max(-12.0, ya - da * 0.06) if is_subsea else ya
+                dense.append((a[0], a[1], a[2], ax, az, y0))
+            if dist > max_seg_m:
+                steps = int(math.ceil(dist / max_seg_m))
+                for s in range(1, steps):
+                    t = s / steps
+                    lat = a[1] + (b[1] - a[1]) * t
+                    lon = a[2] + (b[2] - a[2]) * t
+                    px, pz = project_ets2(lat, lon)
+                    yt = ya + (yb - ya) * t
+                    if is_subsea:
+                        dt = min(da + t * dist, db + (1.0 - t) * dist)
+                        yt = max(-12.0, yt - dt * 0.06)
+                    dense.append((None, lat, lon, px, pz, yt))
+            y1 = max(-12.0, yb - db * 0.06) if is_subsea else yb
+            dense.append((b[0], b[1], b[2], bx, bz, y1))
+        else:
+            if not dense:
+                dense.append((a[0], a[1], a[2], ax, az, None))
+            if dist > max_seg_m:
+                steps = int(math.ceil(dist / max_seg_m))
+                for s in range(1, steps):
+                    t = s / steps
+                    lat = a[1] + (b[1] - a[1]) * t
+                    lon = a[2] + (b[2] - a[2]) * t
+                    px, pz = project_ets2(lat, lon)
+                    dense.append((None, lat, lon, px, pz, None))
+            dense.append((b[0], b[1], b[2], bx, bz, None))
 
     bridge_lift = max(8.0, float(way["layer"]) * 6.5) if way["bridge"] else 0.0
-    ys = [max(3.0, dem.sample(lat, lon)) + bridge_lift for _, lat, lon, _, _ in dense]
+    if is_tunnel:
+        ys = [y_pre for _, _, _, _, _, y_pre in dense]
+    else:
+        ys = [max(3.0, dem.sample(lat, lon)) + bridge_lift for _, lat, lon, _, _, _ in dense]
     dists = [math.hypot(b[3] - a[3], b[4] - a[4]) for a, b in zip(dense, dense[1:])]
     for i in range(1, len(ys)):
         lim = dists[i - 1] * max_grade
@@ -273,13 +425,14 @@ def build_chain(pts, way, dem, min_seg_m=10.0, max_seg_m=150.0, max_grade=0.085)
         "oneway": way["oneway"],
         "lanes": way["lanes"],
         "bridge": way["bridge"],
+        "tunnel": is_tunnel,
         "layer": way["layer"],
         "name": way["name"],
         "ref": way["ref"],
         "length_m": round(total_len, 2),
         "nodes": [
             {"osm_node": nid, "x": round(x, 2), "y": round(y, 2), "z": round(z, 2)}
-            for (nid, _, _, x, z), y in zip(dense, ys)
+            for (nid, _, _, x, z, _), y in zip(dense, ys)
         ],
     }
 
@@ -301,9 +454,17 @@ def main() -> None:
     extractor = HkBackboneExtractor()
     extractor.apply_file(str(args.osm), locations=True)
 
+    tunnel_base_y, tunnel_portal_dist, subsea_ways = compute_tunnel_profiles(extractor.ways, dem)
     segments = []
-    for way in extractor.ways:
-        ch = build_chain(way["pts"], way, dem)
+    for idx, way in enumerate(extractor.ways):
+        ch = build_chain(
+            way["pts"],
+            way,
+            dem,
+            tunnel_base_y=tunnel_base_y,
+            tunnel_portal_dist=tunnel_portal_dist,
+            is_subsea=idx in subsea_ways,
+        )
         if ch is not None:
             segments.append(ch)
 
@@ -341,7 +502,10 @@ def main() -> None:
         "cities": cities,
         "stats": {
             "ways_in": len(extractor.ways),
+            "tunnel_ways_in": sum(1 for w in extractor.ways if w.get("tunnel")),
+            "subsea_tunnel_ways": len(subsea_ways),
             "road_chains": len(segments),
+            "tunnel_chains": sum(1 for s in segments if s.get("tunnel")),
             "road_nodes": sum(len(s["nodes"]) for s in segments),
             "road_km": round(sum(s["length_m"] for s in segments) / 1000.0, 2),
             "cities": len(cities),

@@ -86,6 +86,40 @@ class ExtractHkBackboneTests(unittest.TestCase):
         self.assertEqual(dem.dtm_hits, 1)
         self.assertEqual(dem.fallback_hits, 1)
 
+    def test_tunnel_profiles_support_mountain_and_subsea_tunnels(self):
+        class RidgeAndHarbourDem:
+            def sample(self, lat, lon):
+                # Mountain ridge in the middle of lat=22.40, sea (0.0) in the middle of lat=22.29
+                if abs(lat - 22.40) < 0.01:
+                    return 220.0 if 114.172 <= lon <= 114.188 else 75.0
+                if abs(lat - 22.29) < 0.01:
+                    return 0.0 if 114.172 <= lon <= 114.188 else 5.0
+                return 10.0
+
+        dem = RidgeAndHarbourDem()
+        ways = [
+            {"osm_way_id": 1, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": False, "layer": 0, "name": "Approach", "ref": "", "pts": [(10, 22.40, 114.165), (11, 22.40, 114.170)]},
+            {"osm_way_id": 2, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": True, "layer": -1, "name": "Mountain Tunnel", "ref": "", "pts": [(11, 22.40, 114.170), (12, 22.40, 114.180), (13, 22.40, 114.190)]},
+            {"osm_way_id": 3, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": False, "layer": 0, "name": "Exit", "ref": "", "pts": [(13, 22.40, 114.190), (14, 22.40, 114.195)]},
+            {"osm_way_id": 4, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": False, "layer": 0, "name": "Harbour Approach", "ref": "", "pts": [(20, 22.29, 114.165), (21, 22.29, 114.170)]},
+            {"osm_way_id": 5, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": True, "layer": -2, "name": "Cross Harbour", "ref": "", "pts": [(21, 22.29, 114.170), (22, 22.29, 114.190)]},
+            {"osm_way_id": 6, "highway": "trunk", "oneway": True, "lanes": 2, "bridge": False, "tunnel": False, "layer": 0, "name": "Harbour Exit", "ref": "", "pts": [(22, 22.29, 114.190), (23, 22.29, 114.195)]},
+        ]
+        base_y, portal_dist, subsea = mod.compute_tunnel_profiles(ways, dem)
+        self.assertNotIn(1, subsea)
+        self.assertIn(4, subsea)
+        m_chain = mod.build_chain(ways[1]["pts"], ways[1], dem, tunnel_base_y=base_y, tunnel_portal_dist=portal_dist, is_subsea=False)
+        h_chain = mod.build_chain(ways[4]["pts"], ways[4], dem, tunnel_base_y=base_y, tunnel_portal_dist=portal_dist, is_subsea=True)
+        self.assertIsNotNone(m_chain)
+        self.assertIsNotNone(h_chain)
+        self.assertTrue(m_chain["tunnel"])
+        # Mountain tunnel stays near portal elevation (~75m) instead of climbing the 220m ridge
+        self.assertLess(max(n["y"] for n in m_chain["nodes"]), 80.0)
+        # Subsea tunnel connects portals at ~5m and dips below -2.5m seabed in mid-harbour
+        self.assertAlmostEqual(h_chain["nodes"][0]["y"], 5.0, places=1)
+        self.assertAlmostEqual(h_chain["nodes"][-1]["y"], 5.0, places=1)
+        self.assertLess(min(n["y"] for n in h_chain["nodes"]), -5.0)
+
 
 if __name__ == "__main__":
     unittest.main()

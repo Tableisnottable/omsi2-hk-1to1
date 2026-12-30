@@ -55,6 +55,7 @@ internal static class MapBuilder
         public bool oneway { get; set; }
         public int lanes { get; set; }
         public bool bridge { get; set; }
+        public bool tunnel { get; set; }
         public int layer { get; set; }
         public string? name { get; set; }
         public string? @ref { get; set; }
@@ -150,10 +151,10 @@ internal static class MapBuilder
 
         var mapName = string.IsNullOrWhiteSpace(dataset.map_name) ? MapName : dataset.map_name!;
         var isFullMap = mapName != MapName;
-        var modVersion = isFullMap ? "0.3.0" : ModVersion;
-        var scsFileName = isFullMap ? "HK_Full_Backbone_ETS2_Map_v0.3.scs" : "HK_TsingYi_ETS2_Map_v0.2.scs";
+        var modVersion = isFullMap ? "0.4.0" : ModVersion;
+        var scsFileName = isFullMap ? "HK_Full_Backbone_ETS2_Map_v0.4.scs" : "HK_TsingYi_ETS2_Map_v0.2.scs";
         var displayName = isFullMap
-            ? "Hong Kong Full Backbone 1:1 (ETS2 v0.3)"
+            ? "Hong Kong Full Backbone 1:1 (ETS2 v0.4)"
             : "Hong Kong Tsing Yi 1:1 (ETS2 Prototype)";
         var cities = (dataset.cities is { Count: > 0 })
             ? dataset.cities
@@ -201,8 +202,9 @@ internal static class MapBuilder
             return cached;
         }
 
-        // 4. Plan geometrically clean two-way ground T-junctions for stock prefab.273
+        // 4. Plan geometrically clean two-way ground T-junctions (prefab.273) & 4-way X-junctions (prefab.271)
         var (ppdT, pmdT) = LoadPrefabAsset("/prefab/cross_temp/sc/r1_x_r1_t_narrow_tmpl.ppd", "/prefab/cross_temp/sc/r1_x_r1_t_narrow_tmpl.pmd");
+        var (ppdX, pmdX) = LoadPrefabAsset("/prefab/cross_temp/sc/r1_x_r1_narrow_tmpl.ppd", "/prefab/cross_temp/sc/r1_x_r1_narrow_tmpl.pmd");
         var endpointAdj = new Dictionary<long, List<(int ChainIdx, bool IsStart)>>();
         for (int i = 0; i < mergedChains.Count; i++)
         {
@@ -212,74 +214,125 @@ internal static class MapBuilder
         }
 
         int tJunctionsSkipped = 0;
+        int xJunctionsSkipped = 0;
         var chainTrimStart = new Dictionary<int, Vector3>();
         var chainTrimEnd = new Dictionary<int, Vector3>();
-        var plannedJunctions = new List<(long OsmNode, Vector3 Pos, float Yaw, List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)> Arms)>();
+        var plannedJunctions = new List<(long OsmNode, string PrefabUnit, Vector3 Pos, float Yaw, List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)> Arms)>();
 
         foreach (var (nid, arms) in endpointAdj)
         {
-            if (arms.Count != 3) continue;
-            if (arms.Any(a => mergedChains[a.ChainIdx].oneway || mergedChains[a.ChainIdx].bridge)) continue;
-            if (arms.Select(a => a.ChainIdx).Distinct().Count() != 3) continue;
+            if (arms.Count is not (3 or 4)) continue;
+            if (arms.Any(a => mergedChains[a.ChainIdx].oneway || mergedChains[a.ChainIdx].bridge || mergedChains[a.ChainIdx].tunnel)) continue;
+            if (arms.Select(a => a.ChainIdx).Distinct().Count() != arms.Count) continue;
 
             var jPos = ArmPos(mergedChains[arms[0].ChainIdx], arms[0].IsStart);
             var armDirs = new List<(int ChainIdx, bool IsStart, Vector2 Dir2D, float Len)>();
             bool ok = true;
+            float minArmLen = arms.Count == 4 ? 42.0f : 30.0f;
             foreach (var a in arms)
             {
                 var ch = mergedChains[a.ChainIdx];
-                if (ch.length_m < 30.0) { ok = false; break; }
+                if (ch.length_m < minArmLen) { ok = false; break; }
                 var other = OtherEndDir(ch, a.IsStart, jPos);
                 if (other.LengthSquared() < 1e-4f) { ok = false; break; }
                 armDirs.Add((a.ChainIdx, a.IsStart, Vector2.Normalize(other), (float)ch.length_m));
             }
-            if (!ok) { tJunctionsSkipped++; continue; }
+            if (!ok) { if (arms.Count == 3) tJunctionsSkipped++; else xJunctionsSkipped++; continue; }
 
-            int bestA = 0, bestB = 1;
-            float bestDot = 2f;
-            for (int i = 0; i < 3; i++)
-                for (int j = i + 1; j < 3; j++)
+            if (arms.Count == 3)
+            {
+                int bestA = 0, bestB = 1;
+                float bestDot = 2f;
+                for (int i = 0; i < 3; i++)
+                    for (int j = i + 1; j < 3; j++)
+                    {
+                        float dot = Vector2.Dot(armDirs[i].Dir2D, armDirs[j].Dir2D);
+                        if (dot < bestDot) { bestDot = dot; bestA = i; bestB = j; }
+                    }
+                if (bestDot > -0.65f) { tJunctionsSkipped++; continue; }
+                int stemIdx = 3 - bestA - bestB;
+                if (MathF.Abs(Vector2.Dot(armDirs[stemIdx].Dir2D, armDirs[bestA].Dir2D)) > 0.58f) { tJunctionsSkipped++; continue; }
+
+                var sd = armDirs[stemIdx].Dir2D;
+                float yaw = MathF.Atan2(sd.Y, -sd.X);
+                var rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
+                Vector3 WorldOfNode(int idx) => jPos + Vector3.Transform(ppdT.Nodes[idx].Position, rot);
+                var d0 = new Vector2(WorldOfNode(0).X - jPos.X, WorldOfNode(0).Z - jPos.Z);
+                if (Vector2.Dot(Vector2.Normalize(d0), sd) < 0.75f)
                 {
-                    float dot = Vector2.Dot(armDirs[i].Dir2D, armDirs[j].Dir2D);
-                    if (dot < bestDot) { bestDot = dot; bestA = i; bestB = j; }
+                    yaw = MathF.Atan2(-sd.Y, -sd.X);
+                    rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
+                    d0 = new Vector2(WorldOfNode(0).X - jPos.X, WorldOfNode(0).Z - jPos.Z);
+                    if (Vector2.Dot(Vector2.Normalize(d0), sd) < 0.75f) { tJunctionsSkipped++; continue; }
                 }
-            if (bestDot > -0.65f) { tJunctionsSkipped++; continue; }
-            int stemIdx = 3 - bestA - bestB;
-            if (MathF.Abs(Vector2.Dot(armDirs[stemIdx].Dir2D, armDirs[bestA].Dir2D)) > 0.58f) { tJunctionsSkipped++; continue; }
 
-            var sd = armDirs[stemIdx].Dir2D;
-            float yaw = MathF.Atan2(sd.Y, -sd.X);
-            var rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
-            Vector3 WorldOfNode(int idx) => jPos + Vector3.Transform(ppdT.Nodes[idx].Position, rot);
-            var d0 = new Vector2(WorldOfNode(0).X - jPos.X, WorldOfNode(0).Z - jPos.Z);
-            if (Vector2.Dot(Vector2.Normalize(d0), sd) < 0.75f)
-            {
-                yaw = MathF.Atan2(-sd.Y, -sd.X);
-                rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
-                d0 = new Vector2(WorldOfNode(0).X - jPos.X, WorldOfNode(0).Z - jPos.Z);
-                if (Vector2.Dot(Vector2.Normalize(d0), sd) < 0.75f) { tJunctionsSkipped++; continue; }
+                var w1 = new Vector2(WorldOfNode(1).X - jPos.X, WorldOfNode(1).Z - jPos.Z);
+                var w2 = new Vector2(WorldOfNode(2).X - jPos.X, WorldOfNode(2).Z - jPos.Z);
+                bool swap12 = Vector2.Dot(Vector2.Normalize(w1), armDirs[bestA].Dir2D) < Vector2.Dot(Vector2.Normalize(w2), armDirs[bestA].Dir2D);
+                var idxA = (ushort)(swap12 ? 2 : 1);
+                var idxB = (ushort)(swap12 ? 1 : 2);
+
+                var armMaps = new List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)>
+                {
+                    (armDirs[stemIdx].ChainIdx, armDirs[stemIdx].IsStart, 0, WorldOfNode(0)),
+                    (armDirs[bestA].ChainIdx, armDirs[bestA].IsStart, idxA, WorldOfNode(idxA)),
+                    (armDirs[bestB].ChainIdx, armDirs[bestB].IsStart, idxB, WorldOfNode(idxB)),
+                };
+                if (armMaps.Any(am => am.IsStart ? chainTrimStart.ContainsKey(am.ChainIdx) : chainTrimEnd.ContainsKey(am.ChainIdx)))
+                    continue;
+                foreach (var am in armMaps)
+                {
+                    if (am.IsStart) chainTrimStart[am.ChainIdx] = am.ArmPos;
+                    else chainTrimEnd[am.ChainIdx] = am.ArmPos;
+                }
+                plannedJunctions.Add((nid, "273", jPos, yaw, armMaps));
             }
-
-            var w1 = new Vector2(WorldOfNode(1).X - jPos.X, WorldOfNode(1).Z - jPos.Z);
-            var w2 = new Vector2(WorldOfNode(2).X - jPos.X, WorldOfNode(2).Z - jPos.Z);
-            bool swap12 = Vector2.Dot(Vector2.Normalize(w1), armDirs[bestA].Dir2D) < Vector2.Dot(Vector2.Normalize(w2), armDirs[bestA].Dir2D);
-            var idxA = (ushort)(swap12 ? 2 : 1);
-            var idxB = (ushort)(swap12 ? 1 : 2);
-
-            var armMaps = new List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)>
+            else
             {
-                (armDirs[stemIdx].ChainIdx, armDirs[stemIdx].IsStart, 0, WorldOfNode(0)),
-                (armDirs[bestA].ChainIdx, armDirs[bestA].IsStart, idxA, WorldOfNode(idxA)),
-                (armDirs[bestB].ChainIdx, armDirs[bestB].IsStart, idxB, WorldOfNode(idxB)),
-            };
-            if (armMaps.Any(am => am.IsStart ? chainTrimStart.ContainsKey(am.ChainIdx) : chainTrimEnd.ContainsKey(am.ChainIdx)))
-                continue;
-            foreach (var am in armMaps)
-            {
-                if (am.IsStart) chainTrimStart[am.ChainIdx] = am.ArmPos;
-                else chainTrimEnd[am.ChainIdx] = am.ArmPos;
+                var ordered = armDirs.OrderBy(a => MathF.Atan2(a.Dir2D.Y, a.Dir2D.X)).ToList();
+                if (Vector2.Dot(ordered[0].Dir2D, ordered[2].Dir2D) > -0.60f ||
+                    Vector2.Dot(ordered[1].Dir2D, ordered[3].Dir2D) > -0.60f ||
+                    MathF.Abs(Vector2.Dot(ordered[0].Dir2D, ordered[1].Dir2D)) > 0.55f)
+                {
+                    xJunctionsSkipped++;
+                    continue;
+                }
+
+                var d0Ref = ordered[0].Dir2D;
+                float yaw = MathF.Atan2(d0Ref.Y, -d0Ref.X);
+                var rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
+                Vector3 WorldOfXNode(int idx) => jPos + Vector3.Transform(ppdX.Nodes[idx].Position, rot);
+                var w0 = new Vector2(WorldOfXNode(0).X - jPos.X, WorldOfXNode(0).Z - jPos.Z);
+                if (Vector2.Dot(Vector2.Normalize(w0), d0Ref) < 0.75f)
+                {
+                    yaw = MathF.Atan2(-d0Ref.Y, -d0Ref.X);
+                    rot = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
+                    w0 = new Vector2(WorldOfXNode(0).X - jPos.X, WorldOfXNode(0).Z - jPos.Z);
+                    if (Vector2.Dot(Vector2.Normalize(w0), d0Ref) < 0.75f) { xJunctionsSkipped++; continue; }
+                }
+
+                var w1 = Vector2.Normalize(new Vector2(WorldOfXNode(1).X - jPos.X, WorldOfXNode(1).Z - jPos.Z));
+                bool cwOrder = Vector2.Dot(w1, ordered[1].Dir2D) >= Vector2.Dot(w1, ordered[3].Dir2D);
+                var arm1 = cwOrder ? ordered[1] : ordered[3];
+                var arm3 = cwOrder ? ordered[3] : ordered[1];
+                if (Vector2.Dot(w1, arm1.Dir2D) < 0.65f) { xJunctionsSkipped++; continue; }
+
+                var armMaps = new List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)>
+                {
+                    (ordered[0].ChainIdx, ordered[0].IsStart, 0, WorldOfXNode(0)),
+                    (arm1.ChainIdx,       arm1.IsStart,       1, WorldOfXNode(1)),
+                    (ordered[2].ChainIdx, ordered[2].IsStart, 2, WorldOfXNode(2)),
+                    (arm3.ChainIdx,       arm3.IsStart,       3, WorldOfXNode(3)),
+                };
+                if (armMaps.Any(am => am.IsStart ? chainTrimStart.ContainsKey(am.ChainIdx) : chainTrimEnd.ContainsKey(am.ChainIdx)))
+                    continue;
+                foreach (var am in armMaps)
+                {
+                    if (am.IsStart) chainTrimStart[am.ChainIdx] = am.ArmPos;
+                    else chainTrimEnd[am.ChainIdx] = am.ArmPos;
+                }
+                plannedJunctions.Add((nid, "271", jPos, yaw, armMaps));
             }
-            plannedJunctions.Add((nid, jPos, yaw, armMaps));
         }
 
         int chainsReversedForJunctions = OrientTwoWayChainsForJunctions(
@@ -293,6 +346,7 @@ internal static class MapBuilder
         int chainsSkipped = 0;
         int segmentsBuilt = 0;
         int bridgeChains = 0;
+        int tunnelChains = 0;
         float minX = float.MaxValue, maxX = float.MinValue;
         float minY = float.MaxValue, maxY = float.MinValue;
         float minZ = float.MaxValue, maxZ = float.MinValue;
@@ -310,11 +364,13 @@ internal static class MapBuilder
             }
 
             var look = SelectRoadLook(chain, chosenLooks);
-            float terrainSize = chain.bridge ? 0f : 12f;
+            bool suppressTerrain = chain.bridge || chain.tunnel;
+            float terrainSize = suppressTerrain ? 0f : 12f;
             if (chain.bridge) bridgeChains++;
+            if (chain.tunnel) tunnelChains++;
 
             Road road = Road.Add(map, pts[0], pts[1], look, terrainSize, terrainSize);
-            ConfigureRoad(road, chain.bridge, hkCountryId);
+            ConfigureRoad(road, suppressTerrain, hkCountryId);
             EnsureSector(pts[0]);
             EnsureSector(pts[1]);
             osmRoadStartNodes[ci] = road.Node;
@@ -323,7 +379,7 @@ internal static class MapBuilder
             for (int i = 2; i < pts.Count; i++)
             {
                 road = road.Append(pts[i]);
-                ConfigureRoad(road, chain.bridge, hkCountryId);
+                ConfigureRoad(road, suppressTerrain, hkCountryId);
                 EnsureSector(pts[i]);
                 segmentsBuilt++;
             }
@@ -342,17 +398,24 @@ internal static class MapBuilder
             chainsBuilt++;
         }
 
-        // Attach planned OSM T-junction prefabs directly to trimmed road nodes
-        int osmJunctionsAttached = 0;
-        int osmJunctionArmsAttached = 0;
-        int osmJunctionArmsPolarityConflict = 0;
-        int osmJunctionArmsAttachError = 0;
+        // Attach planned OSM T-junction (273) & X-junction (271) prefabs directly to trimmed road nodes
+        int osmTJunctionsAttached = 0;
+        int osmTArmsAttached = 0;
+        int osmTArmsPolarityConflict = 0;
+        int osmTArmsAttachError = 0;
+        int osmXJunctionsAttached = 0;
+        int osmXArmsAttached = 0;
+        int osmXArmsPolarityConflict = 0;
+        int osmXArmsAttachError = 0;
         foreach (var pj in plannedJunctions)
         {
+            var isX = pj.PrefabUnit == "271";
+            var ppd = isX ? ppdX : ppdT;
+            var pmd = isX ? pmdX : pmdT;
             var rot = Quaternion.CreateFromYawPitchRoll(pj.Yaw, 0f, 0f);
-            var node0Pos = pj.Pos + Vector3.Transform(ppdT.Nodes[0].Position, rot);
+            var node0Pos = pj.Pos + Vector3.Transform(ppd.Nodes[0].Position, rot);
             EnsureSector(node0Pos);
-            var pf = Prefab.Add(map, node0Pos, "273", ppdT, pmdT, rot);
+            var pf = Prefab.Add(map, node0Pos, pj.PrefabUnit, ppd, pmd, rot);
             pf.LeftHandTraffic = true;
             pf.ShowInUiMap = true;
             pf.Variant = "shoulder_a";
@@ -362,7 +425,11 @@ internal static class MapBuilder
             foreach (var am in pj.Arms)
             {
                 bool canMerge = am.PrefabNodeIdx == 0 ? !am.IsStart : am.IsStart;
-                if (!canMerge) { osmJunctionArmsPolarityConflict++; continue; }
+                if (!canMerge)
+                {
+                    if (isX) osmXArmsPolarityConflict++; else osmTArmsPolarityConflict++;
+                    continue;
+                }
                 var mapNode = am.IsStart
                     ? osmRoadStartNodes.GetValueOrDefault(am.ChainIdx)
                     : osmRoadEndNodes.GetValueOrDefault(am.ChainIdx);
@@ -370,14 +437,14 @@ internal static class MapBuilder
                 try
                 {
                     pf.Attach(am.PrefabNodeIdx, mapNode);
-                    osmJunctionArmsAttached++;
+                    if (isX) osmXArmsAttached++; else osmTArmsAttached++;
                 }
                 catch
                 {
-                    osmJunctionArmsAttachError++;
+                    if (isX) osmXArmsAttachError++; else osmTArmsAttachError++;
                 }
             }
-            osmJunctionsAttached++;
+            if (isX) osmXJunctionsAttached++; else osmTJunctionsAttached++;
         }
 
         // 6. Add CityArea(s)
@@ -423,6 +490,7 @@ internal static class MapBuilder
         var freeStartCandidates = osmRoadStartNodes
             .Where(kv =>
                 !mergedChains[kv.Key].bridge &&
+                !mergedChains[kv.Key].tunnel &&
                 kv.Value.BackwardItem is null &&
                 kv.Value.ForwardItem is Road)
             .Select(kv => (ChainIdx: kv.Key, Node: kv.Value, RoadUid: ((Road)kv.Value.ForwardItem!).Uid, Highway: mergedChains[kv.Key].highway, OneWay: mergedChains[kv.Key].oneway))
@@ -637,7 +705,7 @@ mod_package : .{mapName}_map
         File.WriteAllText(Path.Combine(stageDir, "mod_description.txt"),
 $@"Standalone 1:1 Hong Kong ({mapName}) v{modVersion} generated from cached OpenStreetMap (ODbL), {(string.IsNullOrWhiteSpace(dataset.source_dtm) ? "AWS Skadi elevation tiles" : "Lands Department 5m bare-earth DTM (AWS Skadi fallback)")}.
 Target game: ETS2 {baseMapVersion} (map format 907, left-hand traffic).
-Includes merged degree-2 road chains, smoothed ground elevations, stock prefab.273 T-junctions, calm harbour sea/seabed planes, connected Tsing Yi 5-prefab starter spine, and road-snapped regional hubs across {cities.Count} HK districts.
+Includes merged degree-2 road chains, smoothed ground elevations, cross-harbour & mountain tunnels, stock prefab.273 T-junctions & prefab.271 X-junctions, calm harbour sea/seabed planes, connected Tsing Yi 5-prefab starter spine, and road-snapped regional hubs across {cities.Count} HK districts.
 Run Map > Recompute map (F8) in ETS2 Map Editor before testing driving or Coach Mode. Runtime unverified.
 ", new UTF8Encoding(false));
 
@@ -720,7 +788,7 @@ $@"city_data : city.{c.unit}
         var reloadedDealers = reloaded.MapItems.Values.OfType<Service>().Where(s => s.ServiceType == ServiceType.TruckDealer).ToList();
         var reloadedPatches = reloaded.MapItems.Values.OfType<BezierPatch>().ToList();
 
-        int expectedTotalPrefabs = expectedHubPrefabs + osmJunctionsAttached;
+        int expectedTotalPrefabs = expectedHubPrefabs + osmTJunctionsAttached + osmXJunctionsAttached;
         if (reloadedRoads.Count != segmentsBuilt)
             throw new InvalidDataException($"Round-trip road count mismatch: {reloadedRoads.Count} vs {segmentsBuilt}");
         if (reloadedCities.Count != cities.Count)
@@ -759,8 +827,13 @@ $@"city_data : city.{c.unit}
 
         var reloadedTJunctions = reloadedPrefabs.Where(p => p.Model == "273").ToList();
         int reloadedTAttachedArms = reloadedTJunctions.Sum(p => p.Nodes.Count(n => n.BackwardItem is Road || n.ForwardItem is Road));
-        if (reloadedTAttachedArms != osmJunctionArmsAttached)
-            throw new InvalidDataException($"Round-trip T-junction arm mismatch: {reloadedTAttachedArms} vs {osmJunctionArmsAttached}");
+        if (reloadedTAttachedArms != osmTArmsAttached)
+            throw new InvalidDataException($"Round-trip T-junction arm mismatch: {reloadedTAttachedArms} vs {osmTArmsAttached}");
+
+        var reloadedXJunctions = reloadedPrefabs.Where(p => p.Model == "271").ToList();
+        int reloadedXAttachedArms = reloadedXJunctions.Sum(p => p.Nodes.Count(n => n.BackwardItem is Road || n.ForwardItem is Road));
+        if (reloadedXAttachedArms != osmXArmsAttached)
+            throw new InvalidDataException($"Round-trip X-junction arm mismatch: {reloadedXAttachedArms} vs {osmXArmsAttached}");
 
         // 11. Package uncompressed ZIP (.scs)
         var scsPath = Path.Combine(outModDir, scsFileName);
@@ -798,14 +871,20 @@ $@"city_data : city.{c.unit}
             chains_built = chainsBuilt,
             chains_skipped = chainsSkipped,
             bridge_chains = bridgeChains,
+            tunnel_chains = tunnelChains,
             road_segments = segmentsBuilt,
             total_nodes = reloaded.Nodes.Count,
             prefabs_total = reloadedPrefabs.Count,
-            osm_t_junctions_placed = osmJunctionsAttached,
+            osm_t_junctions_placed = osmTJunctionsAttached,
             osm_t_junctions_skipped = tJunctionsSkipped,
-            osm_t_junction_arms_attached = osmJunctionArmsAttached,
-            osm_t_junction_arms_polarity_conflict = osmJunctionArmsPolarityConflict,
-            osm_t_junction_arms_attach_error = osmJunctionArmsAttachError,
+            osm_t_junction_arms_attached = osmTArmsAttached,
+            osm_t_junction_arms_polarity_conflict = osmTArmsPolarityConflict,
+            osm_t_junction_arms_attach_error = osmTArmsAttachError,
+            osm_x_junctions_placed = osmXJunctionsAttached,
+            osm_x_junctions_skipped = xJunctionsSkipped,
+            osm_x_junction_arms_attached = osmXArmsAttached,
+            osm_x_junction_arms_polarity_conflict = osmXArmsPolarityConflict,
+            osm_x_junction_arms_attach_error = osmXArmsAttachError,
             chains_reversed_for_junctions = chainsReversedForJunctions,
             hub_city = hubCityUnit,
             hub_origin = new { x = hubBase.X, y = hubBase.Y, z = hubBase.Z },
@@ -826,8 +905,8 @@ $@"city_data : city.{c.unit}
             runtime_verified = false,
             notes = new[]
             {
-                "v0.3 Golden Slice parity ported to full territory-wide HK backbone: O(N) degree-2 road merging, smoothed ground elevations, stock prefab.273 T-junctions, Victoria Harbour sea/seabed planes, connected Tsing Yi 5-prefab starter spine, and road-snapped regional hubs.",
-                "Tunnels still omitted; complex 4-way/signalized junctions await future prefab templates.",
+                "v0.4 hk_full adds cross-harbour/mountain tunnels (portal-interpolated & -12m subsea tubes) and stock prefab.271 4-way X-junctions alongside O(N) degree-2 merging, smoothed ground elevations, prefab.273 T-junctions, Victoria Harbour sea/seabed planes, connected Tsing Yi 5-prefab starter spine, and road-snapped regional hubs.",
+                "Tunnel portal/tube scenery props and arterial T-junction hub taps await v0.5.",
                 $"Open in ETS2 Map Editor (-edit {mapName}) and run Map > Recompute map (F8) before testing driving or Coach Mode."
             }
         };
@@ -846,6 +925,7 @@ $@"city_data : city.{c.unit}
             oneway = c.oneway,
             lanes = c.lanes,
             bridge = c.bridge,
+            tunnel = c.tunnel,
             layer = c.layer,
             name = c.name,
             @ref = c.@ref,
@@ -867,7 +947,7 @@ $@"city_data : city.{c.unit}
             if (aIdx == bIdx) return false;
             var a = chains[aIdx];
             var b = chains[bIdx];
-            if (a.highway != b.highway || a.oneway != b.oneway || a.lanes != b.lanes || a.bridge != b.bridge)
+            if (a.highway != b.highway || a.oneway != b.oneway || a.lanes != b.lanes || a.bridge != b.bridge || a.tunnel != b.tunnel)
                 return false;
             if (a.oneway && aStart == bStart) return false;
             return true;
@@ -925,7 +1005,7 @@ $@"city_data : city.{c.unit}
         int smoothed = 0;
         foreach (var ch in chains)
         {
-            if (ch.bridge || ch.nodes.Count < 3) continue;
+            if (ch.bridge || ch.tunnel || ch.nodes.Count < 3) continue;
             var orig = ch.nodes.Select(n => n.y).ToList();
             for (int i = 1; i < ch.nodes.Count - 1; i++)
             {
@@ -938,7 +1018,7 @@ $@"city_data : city.{c.unit}
 
     private static int OrientTwoWayChainsForJunctions(
         List<RoadChain> chains,
-        List<(long OsmNode, Vector3 Pos, float Yaw, List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)> Arms)> plannedJunctions,
+        List<(long OsmNode, string PrefabUnit, Vector3 Pos, float Yaw, List<(int ChainIdx, bool IsStart, ushort PrefabNodeIdx, Vector3 ArmPos)> Arms)> plannedJunctions,
         Dictionary<int, Vector3> chainTrimStart,
         Dictionary<int, Vector3> chainTrimEnd)
     {
