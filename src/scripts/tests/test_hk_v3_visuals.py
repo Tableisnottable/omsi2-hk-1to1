@@ -16,6 +16,7 @@ if str(SCRIPTS) not in sys.path:
 
 import hk_buildings
 import hk_dtm
+import hk_open_data
 import hk_streetscape
 import hk_terrain_paint
 
@@ -106,6 +107,21 @@ class HkV3VisualsTests(unittest.TestCase):
         self.assertEqual(lines.count("[groundtex]"), 5)
         self.assertTrue(any("hk_grass.bmp" in str(x) for x in lines))
         self.assertTrue(any("hk_urban.bmp" in str(x) for x in lines))
+
+    def test_landsd_building_classification(self):
+        t_pod, add_pod = hk_open_data.classify_landsd_building("Podium", "Pacific Place", 18.0, 1200.0, 1)
+        self.assertEqual(t_pod, "facade_shopfront_podium.bmp")
+        self.assertFalse(add_pod)
+
+        t_icc, add_icc = hk_open_data.classify_landsd_building("Tower", "International Commerce Centre", 460.0, 2200.0, 2)
+        self.assertIn(t_icc, ("facade_glass_blue.bmp", "facade_glass_silver.bmp"))
+        self.assertTrue(add_icc)
+
+        t_ind, _ = hk_open_data.classify_landsd_building("Tower", "Tsing Yi Industrial Centre", 45.0, 900.0, 3)
+        self.assertEqual(t_ind, "facade_industrial.bmp")
+
+        t_civ, _ = hk_open_data.classify_landsd_building("Tower", "Queen Mary Hospital", 50.0, 1100.0, 4)
+        self.assertEqual(t_civ, "facade_civic.bmp")
 
 
 if __name__ == "__main__":

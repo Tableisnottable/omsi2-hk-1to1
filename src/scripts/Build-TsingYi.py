@@ -335,8 +335,8 @@ def spline_file(path,width,lanes,forward,oneway,*,v3=False,bridge=False,highway=
                 lines += ['']
         elif highway != 'service':
             # Urban road: raised granite kerbstone + tiled HK brick footpath + drop skirt
-            kerb_w = 0.22
-            sw_w = 1.9 if width >= 6.8 else 1.25
+            kerb_w = 0.20
+            sw_w = 1.45 if width >= 6.8 else 1.05
             for sign in (-1, 1):
                 k0 = sign * half
                 k1 = sign * (half + 0.04)
@@ -394,6 +394,7 @@ def main():
     parser.add_argument('--v3-visuals',action='store_true',help='Build HK v3 PBR materials, kerbs/sidewalks/viaducts, 12 facades+nightmaps, terrain splatting, native water & streetscape')
     parser.add_argument('--max-forest-trees',type=int,default=8500,help='Cap scattered forest/park trees for --v3-visuals')
     parser.add_argument('--dtm-dir',type=Path,help='Optional LandsD 5m DTM directory containing hk_dtm_5m.npy/.json (auto-used with --v3-visuals when present)')
+    parser.add_argument('--official-data',type=Path,help='Optional work/hk-open-data directory with CSDI LandsD buildings, HyD lampposts, trees, gantries & CEDD piers (auto-used with --v3-visuals when present)')
     parser.add_argument('--asphalt-material',type=Path,help='Folder with asphalt.bmp, asphalt_normal_gl.png and asphalt_rough.png')
     args=parser.parse_args()
     root=args.root.resolve(); inputs=(args.inputs or root/'work'/'tsingyi-inputs').resolve()
@@ -443,6 +444,11 @@ def main():
         from hk_dtm import LandsDDTM
         dtm = LandsDDTM(dtm_dir)
         print(f'Using official LandsD 5m bare-earth DTM from {dtm_dir}', flush=True)
+    official_dir = args.official_data or (Path(__file__).resolve().parents[2]/'work'/'hk-open-data' if args.v3_visuals else None)
+    if official_dir and not (official_dir/'csdi_buildings.jsonl').is_file():
+        official_dir = None
+    if official_dir:
+        print(f'Using official HKSAR CSDI/HyD open data from {official_dir}', flush=True)
     source=Source(area,regional,full); source.apply_file(str(source_path),locations=True,idx='flex_mem')
     dem=Terrain(inputs,area,source.coasts,boundary,TILE,dtm=dtm) if full else DEM(dem_paths[0],unproject,dtm=dtm)
     coast=[] if regional else island_ring(source.coasts,project(22.345,114.100))
@@ -729,21 +735,50 @@ def main():
                 for bx in range(math.floor(minx/50), math.floor(maxx/50)+1):
                     for by in range(math.floor(miny/50), math.floor(maxy/50)+1):
                         passage_cells[(bx,by)].append((pp, pz))
-    for b_idx, building in enumerate(source.buildings, 1):
+    landsd_buildings = []
+    hyd_lamps = None; hyd_trees = None; hyd_gantries = None; cedd_piers = None
+    if args.v3_visuals and official_dir:
+        from hk_open_data import (
+            classify_landsd_building, load_cedd_piers, load_hyd_gantries,
+            load_hyd_lampposts, load_hyd_trees, load_landsd_buildings,
+        )
+        landsd_buildings = load_landsd_buildings(official_dir, area)
+        hyd_lamps = load_hyd_lampposts(official_dir, area)
+        hyd_trees = load_hyd_trees(official_dir, area)
+        hyd_gantries = load_hyd_gantries(official_dir, area)
+        cedd_piers = load_cedd_piers(official_dir, area)
+        print(f'Loaded official layers: {len(landsd_buildings)} LandsD buildings, '
+              f'{len(hyd_lamps)} HyD lamps, {len(hyd_trees)} HyD trees, '
+              f'{len(hyd_gantries)} HyD gantries, {len(cedd_piers)} CEDD piers', flush=True)
+    active_buildings = landsd_buildings if landsd_buildings else source.buildings
+    for b_idx, building in enumerate(active_buildings, 1):
         if b_idx % 25000 == 0:
-            print(f'  processed {b_idx}/{len(source.buildings)} buildings ...', flush=True)
+            print(f'  processed {b_idx}/{len(active_buildings)} buildings ...', flush=True)
         pts=building['points']; cx=sum(p[0] for p in pts)/len(pts); cy=sum(p[1] for p in pts)/len(pts)
         if full and not dem.inside(cx,cy): continue
         if regional and not area.contains(*unproject(cx,cy)): continue
-        barea=geometry.polygon_area(pts)
+        is_csdi = building.get('source') == 'landsd_csdi'
+        barea=building['area'] if is_csdi else geometry.polygon_area(pts)
         if not on_land(cx,cy) or barea<9: continue
-        tags=building['tags']; height=10.
-        try:
-            height=float(tags['height'].replace(' m','')) if 'height' in tags else float(tags.get('building:levels',3))*3.2
-        except ValueError: pass
-        height=max(3.,min(500.,height)); key,tile=tile_for(cx,cy)
+        if is_csdi:
+            height = building['height']
+            dtm_z = min(dem.at(x,y) for x,y in pts)
+            bh = building.get('base_h')
+            # Keep surveyed TopHeight while anchoring BaseHeight safely into sloped terrain
+            if bh is not None and abs(bh - dtm_z) <= 18.0:
+                z = min(dtm_z, bh)
+                height = max(2.8, (bh + height) - z)
+            else:
+                z = dtm_z
+        else:
+            tags=building['tags']; height=10.
+            try:
+                height=float(tags['height'].replace(' m','')) if 'height' in tags else float(tags.get('building:levels',3))*3.2
+            except ValueError: pass
+            height=max(3.,min(500.,height))
+            z=min(dem.at(x,y) for x,y in pts)
+        key,tile=tile_for(cx,cy)
         local=[(x-key[0]*TILE,y-key[1]*TILE) for x,y in pts]
-        z=min(dem.at(x,y) for x,y in pts)
         if args.v3_visuals:
             # Clear building podium bases intersecting building_passage roads via 50m spatial index
             if passage_cells:
@@ -767,7 +802,12 @@ def main():
                             height = max(2.5, height - delta)
                             cleared_passage_podiums += 1
                             break
-            wall_tex, add_podium = classify_building_facade(tags, height, barea, building['id'])
+            if is_csdi:
+                wall_tex, add_podium = classify_landsd_building(
+                    building.get('block_type'), building.get('name_en'), height, barea, building['id']
+                )
+            else:
+                wall_tex, add_podium = classify_building_facade(building['tags'], height, barea, building['id'])
             geom = build_building_geometry(local, z, height, wall_tex, add_podium)
             if not geom: continue
             for tex_name, parts in geom.items():
@@ -777,7 +817,7 @@ def main():
             vertices,triangles=geometry.building_footprint_mesh(local,height)
             if not triangles: continue
             vertices=[(v[0],v[1],v[2]+z,*v[3:]) for v in vertices]
-            _,texture=geometry.BUILDING_MATERIALS.get(tags.get('building'),geometry.DEFAULT_BUILDING_MATERIAL)
+            _,texture=geometry.BUILDING_MATERIALS.get(building['tags'].get('building'),geometry.DEFAULT_BUILDING_MATERIAL)
             tile['buildings'][texture].append((vertices,triangles))
             building_count+=1
     for key,tile in list(tiles.items()):
@@ -919,6 +959,8 @@ def main():
             source.osm_trees, source.osm_lamps, source.osm_signals, source.forest_polys,
             terrain_height, object_at, asset,
             max_forest_trees=args.max_forest_trees,
+            hyd_lamps=hyd_lamps, hyd_trees=hyd_trees,
+            hyd_gantries=hyd_gantries, cedd_piers=cedd_piers,
         )
         print(f'Streetscape placed: {street_stats}', flush=True)
     else:
@@ -957,7 +999,7 @@ def main():
         print('Painting multi-layer PBR terrain masks & native .map.water ...', flush=True)
         paint_stats = paint_terrain_and_water(
             mapdir, order, roads_by_tile,
-            [b['points'] for b in source.buildings],
+            [b['points'] for b in active_buildings],
             source.forest_polys, source.beach_polys,
             water_level=-0.4,
         )
@@ -1031,6 +1073,14 @@ def main():
         if args.v3_visuals:
             manifest['visual_assets'] = {**v3_mat_info, 'streetscape': street_stats, 'terrain_paint': paint_stats}
             manifest['elevation_source'] = 'LandsD 5m DTM (Whole_HK_DTM_5m.asc, HK1980 Grid/HKPD)' if dtm is not None else 'AWS Skadi DEM'
+            if official_dir:
+                manifest['official_data_layers'] = {
+                    'buildings_landsd': len(landsd_buildings),
+                    'lampposts_hyd': len(hyd_lamps or ()),
+                    'trees_hyd': len(hyd_trees or ()),
+                    'gantries_hyd': len(hyd_gantries or ()),
+                    'piers_cedd': len(cedd_piers or ()),
+                }
         else:
             from hong_kong_visuals import upgrade
             print('Applying shared Hong Kong road and streetscape materials ...',flush=True)

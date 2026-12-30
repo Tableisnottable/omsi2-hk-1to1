@@ -36,6 +36,19 @@ and open government elevation data:
   cache (`work/pbr-sources/manifest.json`). Hong Kong architectural facades,
   nightmaps, foliage cutouts, road markings, and generic signage are
   project-authored derivatives without third-party trademarks or logos.
+- **Hong Kong Government CSDI / Open-Data Vector Datasets** (`HK_Full` v4):
+  - Lands Department `Building` (`common/landsd_rcd_1637211194312_35158`,
+    341,716 permanent `Tower`/`Podium` footprints with `BaseHeight`/`TopHeight`).
+  - Highways Department `Lamp Post Location Data`
+    (<https://plis.hyd.gov.hk/datagovhk/plis/lamppost_en.csv>, 145,456 lamp posts),
+    `VIS_INV_TREE` (`common/hyd_rcd_1632210213867_60179`, 302,009 roadside trees),
+    and `STR_SIGN_GANTRY` (`common/hyd_rcd_1632361137205_47283`, 1,373 gantries).
+  - Civil Engineering and Development Department `pmis_pier`
+    (`common/cedd_rcd_1696844622988_9055`, 207 public piers).
+  - Transport Department `Routes and fares of public transport (GeoJSON)`
+    (`JSON_BUS.json`, `JSON_GMB.json`).
+  Used under the HKSAR Government Open Data Terms of Use with full provider
+  acknowledgement.
 
 ## Tsing Yi development build
 

@@ -408,6 +408,30 @@ def author_streetscape_assets(stage: Path, asset: str, label: str) -> list[str]:
     ])
     created.append("hk_seawall.sco")
 
+    # 11. Public concrete landing pier (CEDD pmis_pier) — deck, piles, bollards & roof shelter
+    bpr = _Builder()
+    bpr.add_box(0, 0, 1.6, 10.0, 24.0, 0.75, mat=0, uv_scale=0.12)
+    for px in (-4.2, 0.0, 4.2):
+        for py in (-9.5, -3.0, 3.5, 9.5):
+            bpr.add_prism(px, py, -4.5, 1.6, 0.45, 0.45, sides=8, mat=0)
+    # Protective waterfront railings along sides
+    for sx in (-4.85, 4.85):
+        bpr.add_box(sx, 0, 2.35, 0.10, 23.6, 1.05, mat=1)
+    # Small canopy shelter + overhead light
+    for py in (-3.5, 3.5):
+        bpr.add_box(-3.6, py, 2.35, 0.14, 0.14, 3.0, mat=2)
+        bpr.add_box(3.6, py, 2.35, 0.14, 0.14, 3.0, mat=2)
+    bpr.add_box(0, 0, 5.35, 8.2, 8.0, 0.28, mat=2)
+    write_x_mesh_multi(models / "hk_pier.x", bpr.verts, bpr.tris, [concrete_mat, white_paint, dark_steel])
+    _write_sco(objects / "hk_pier.sco", [
+        "[friendlyname]", f"{label} Public Pier",
+        "[groups]", 2, "Hong Kong", label,
+        "[absheight]", "[nocollision]",
+        "[mesh]", "model\\hk_pier.x",
+        "[maplight]", "0.0", "0.0", "4.9", "1.0", "0.92", "0.78", "24.0",
+    ])
+    created.append("hk_pier.sco")
+
     return created
 
 
@@ -429,12 +453,17 @@ def place_streetscape(
     place_piers: bool = True,
     place_lamps: bool = True,
     place_roadside_trees: bool = True,
+    hyd_lamps: list[tuple[float, float]] | None = None,
+    hyd_trees: list[tuple[float, float, float, int]] | None = None,
+    hyd_gantries: list[tuple[float, float, float]] | None = None,
+    cedd_piers: list[tuple[float, float]] | None = None,
 ) -> dict:
-    """Populate roads, bridges, junctions, stops, and green hillsides with HK streetscape."""
+    """Populate roads, bridges, junctions, stops, piers & hillsides with HK streetscape."""
     stats = {
-        "streetlamps": 0, "traffic_lights": 0, "railings": 0,
-        "bus_shelters": 0, "bridge_piers": 0, "gantries": 0,
-        "trees_osm": 0, "trees_roadside": 0, "trees_forest": 0,
+        "streetlamps": 0, "streetlamps_hyd": 0, "traffic_lights": 0, "railings": 0,
+        "bus_shelters": 0, "bridge_piers": 0, "gantries": 0, "gantries_hyd": 0,
+        "trees_osm": 0, "trees_hyd": 0, "trees_roadside": 0, "trees_forest": 0,
+        "public_piers": 0,
     }
     used_lamp_cells: set[tuple[int, int]] = set()
     used_tree_cells: set[tuple[int, int]] = set()
@@ -491,7 +520,31 @@ def place_streetscape(
         object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\hk_traffic_light.sco", (), hdg)
         stats["traffic_lights"] += 1
 
-    # B. OSM street lamps
+    # B. Official HyD surveyed lamp posts (145,456!) — priority over OSM/procedural
+    if place_lamps and hyd_lamps:
+        for x, y in hyd_lamps:
+            if not _free(used_lamp_cells, x, y, 16.0):
+                continue
+            hit = _nearest_road(x, y, road_index)
+            if hit and hit[0] < 20.0:
+                r = hit[1]
+                z = r["z"] + (r["z1"] - r["z"]) * hit[2] + 0.08
+                ax, ay = r["start"]
+                bx, by = r["end"]
+                px, py = ax + (bx - ax) * hit[2], ay + (by - ay) * hit[2]
+                hdg = (math.degrees(math.atan2(px - x, py - y)) - 90.0) % 360.0
+                if r.get("highway") in ("motorway", "trunk") and hit[0] < r["width"] * 0.65:
+                    object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\hk_streetlamp_twin.sco", (), hdg)
+                else:
+                    object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\hk_streetlamp.sco", (), hdg)
+            else:
+                z = terrain_height_fn(x, y)
+                if z < 0.0:
+                    continue
+                object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\hk_streetlamp.sco", (), 0.0)
+            stats["streetlamps_hyd"] += 1
+
+    # B2. OSM street lamps (fallback where HyD has no nearby lamp)
     if place_lamps:
         for x, y in osm_lamps:
             if not _free(used_lamp_cells, x, y, 14.0):
@@ -500,7 +553,6 @@ def place_streetscape(
             if hit and hit[0] < 18.0:
                 r = hit[1]
                 z = r["z"] + (r["z1"] - r["z"]) * hit[2]
-                # Point arm toward road centreline
                 ax, ay = r["start"]
                 bx, by = r["end"]
                 px, py = ax + (bx - ax) * hit[2], ay + (by - ay) * hit[2]
@@ -511,7 +563,50 @@ def place_streetscape(
             object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\hk_streetlamp.sco", (), hdg)
             stats["streetlamps"] += 1
 
-    # C. OSM individual trees
+    # B3. Official HyD surveyed overhead sign gantries (1,373!)
+    if place_gantries and hyd_gantries:
+        for mx, my, gh in hyd_gantries:
+            if not _free(used_gantry_cells, mx, my, 22.0):
+                continue
+            hit = _nearest_road(mx, my, road_index)
+            if hit and hit[0] < 24.0:
+                r = hit[1]
+                mz = r["z"] + (r["z1"] - r["z"]) * hit[2] + 0.08
+                gh = r["heading"]
+            else:
+                mz = terrain_height_fn(mx, my)
+                if mz < 0.0:
+                    continue
+            object_at_fn(mx, my, mz, f"Sceneryobjects\\{asset}\\hk_gantry.sco", (), gh)
+            stats["gantries_hyd"] += 1
+
+    # B4. Official CEDD public piers (207!)
+    if cedd_piers:
+        for px, py in cedd_piers:
+            object_at_fn(px, py, 0.0, f"Sceneryobjects\\{asset}\\hk_pier.sco", (), 0.0)
+            stats["public_piers"] += 1
+
+    # C. Official HyD VIS_INV_TREE surveyed roadside trees (302,009!)
+    if hyd_trees:
+        for idx, (x, y, th, ovt) in enumerate(hyd_trees):
+            # Always keep Old & Valuable Heritage Trees; thin hyper-dense clusters to 12m
+            if not ovt and not _free(used_tree_cells, x, y, 12.0):
+                continue
+            if ovt:
+                used_tree_cells.add((math.floor(x / 12.0), math.floor(y / 12.0)))
+            z = terrain_height_fn(x, y)
+            if z < 0.1:
+                continue
+            if ovt or th >= 9.0:
+                sco = "hk_tree_banyan.sco"
+            elif th >= 5.0:
+                sco = "hk_tree_hill.sco"
+            else:
+                sco = "hk_tree_bauhinia.sco"
+            object_at_fn(x, y, z, f"Sceneryobjects\\{asset}\\{sco}", (), (idx * 67.0) % 360.0)
+            stats["trees_hyd"] += 1
+
+    # C2. OSM individual trees (where HyD had none nearby)
     species = ("hk_tree_banyan.sco", "hk_tree_hill.sco", "hk_tree_bauhinia.sco")
     for idx, (x, y) in enumerate(osm_trees):
         if not _free(used_tree_cells, x, y, 4.5):
@@ -557,16 +652,16 @@ def place_streetscape(
                     object_at_fn(px, py, pz - 1.45, f"Sceneryobjects\\{asset}\\hk_bridge_pier.sco", (), hdg)
                     stats["bridge_piers"] += 1
 
-        # Overhead direction gantry on expressways (sparse, every ~380m)
-        if place_gantries and is_expressway and length >= 22.0 and not r.get("passage"):
+        # Overhead direction gantry on expressways (procedural fallback only when HyD gantries absent)
+        if place_gantries and not hyd_gantries and is_expressway and length >= 22.0 and not r.get("passage"):
             mx, my = (ax + bx) * 0.5, (ay + by) * 0.5
             if _free(used_gantry_cells, mx, my, 240.0):
                 mz = (za + zb) * 0.5
                 object_at_fn(mx, my, mz + 0.08, f"Sceneryobjects\\{asset}\\hk_gantry.sco", (), hdg)
                 stats["gantries"] += 1
 
-        # Streetlamps spaced ~36m along major & urban roads (staggered side on dual/wide)
-        if place_lamps and length >= 18.0 and hw_type not in ("service",):
+        # Streetlamps spaced ~36m along major & urban roads (fallback when HyD lampposts absent)
+        if place_lamps and not hyd_lamps and length >= 18.0 and hw_type not in ("service",):
             step = 38.0 if is_expressway else 34.0
             n_l = max(1, int(length // step))
             side = -1.0 if (r["osm_way"] % 2 == 0) else 1.0
@@ -606,8 +701,8 @@ def place_streetscape(
                     object_at_fn(px, py, pz, f"Sceneryobjects\\{asset}\\hk_railing_ped.sco", (), hdg)
                     stats["railings"] += 1
 
-        # Avenue street trees along secondary/tertiary/residential roads (beyond footpath!)
-        if place_roadside_trees and not is_br and hw_type in ("primary", "secondary", "tertiary", "residential") and length >= 20.0:
+        # Avenue street trees along secondary/tertiary/residential roads (fallback when HyD trees absent)
+        if place_roadside_trees and not hyd_trees and not is_br and hw_type in ("primary", "secondary", "tertiary", "residential") and length >= 20.0:
             off_t = half + 3.6
             side = 1.0 if (r["id"] % 2 == 0) else -1.0
             tx = (ax + bx) * 0.5 + rx * side * off_t
