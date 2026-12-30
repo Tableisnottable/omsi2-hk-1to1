@@ -417,14 +417,15 @@ internal static class MapBuilder
         int hubsSnappedToOsm = 0;
         var hubSnapDetails = new List<object>();
 
-        // Precompute free open ground two-way OSM start nodes once for fast district hub snapping
+        // Precompute free open ground OSM start nodes once for fast district hub snapping
+        // (allows one-way outgoing start nodes too, e.g. Airport/Central/TST divided arterials,
+        // since traffic flows cleanly from prefab[1] -> connector -> target.Node).
         var freeStartCandidates = osmRoadStartNodes
             .Where(kv =>
                 !mergedChains[kv.Key].bridge &&
-                !mergedChains[kv.Key].oneway &&
                 kv.Value.BackwardItem is null &&
                 kv.Value.ForwardItem is Road)
-            .Select(kv => (ChainIdx: kv.Key, Node: kv.Value, RoadUid: ((Road)kv.Value.ForwardItem!).Uid, Highway: mergedChains[kv.Key].highway))
+            .Select(kv => (ChainIdx: kv.Key, Node: kv.Value, RoadUid: ((Road)kv.Value.ForwardItem!).Uid, Highway: mergedChains[kv.Key].highway, OneWay: mergedChains[kv.Key].oneway))
             .ToList();
         var compSizes = new Dictionary<ulong, int>();
         foreach (var c in freeStartCandidates)
@@ -485,13 +486,16 @@ internal static class MapBuilder
             var exitStart = exitPrefab.Nodes[1].Position;
             var available = freeStartCandidates
                 .Where(c => !claimedOsmNodes.Contains(c.Node) && c.Node.BackwardItem is null)
-                .Select(c => (c.Node, c.RoadUid, c.Highway, Dist: Vector3.Distance(exitStart, c.Node.Position)))
+                .Select(c => (c.Node, c.RoadUid, c.Highway, c.OneWay, Dist: Vector3.Distance(exitStart, c.Node.Position)))
                 .Where(c => c.Dist >= 40f && c.Dist <= maxFallbackDist)
                 .ToList();
             var near = available.Where(c => c.Dist <= maxPreferredDist).ToList();
             var pool = near.Count > 0 ? near : available;
+            var surfacePool = pool.Where(c => c.Highway is not ("motorway" or "motorway_link")).ToList();
+            if (surfacePool.Count > 0) pool = surfacePool;
             var best = pool
                 .OrderByDescending(c => compSizes.GetValueOrDefault(c.RoadUid, 1))
+                .ThenByDescending(c => !c.OneWay)
                 .ThenByDescending(c => HwRank(c.Highway))
                 .ThenBy(c => c.Dist)
                 .FirstOrDefault();
@@ -516,7 +520,7 @@ internal static class MapBuilder
                         best.Node.Merge(conn.ForwardNode);
                         claimedOsmNodes.Add(best.Node);
                         hubsSnappedToOsm++;
-                        hubSnapDetails.Add(new { city = cityUnit, snapped = true, dist_m = MathF.Round(best.Dist, 1), component_size = compSizes.GetValueOrDefault(best.RoadUid, 1) });
+                        hubSnapDetails.Add(new { city = cityUnit, snapped = true, highway = best.Highway, oneway = best.OneWay, dist_m = MathF.Round(best.Dist, 1), component_size = compSizes.GetValueOrDefault(best.RoadUid, 1) });
                         return (true, best.Dist);
                     }
                     catch { /* fallback stub below if node merge rejected */ }
@@ -750,6 +754,8 @@ $@"city_data : city.{c.unit}
         if (starterConnected != starterUids.Count)
             throw new InvalidDataException($"Starter hub BFS FAILED: {starterConnected}/{starterUids.Count}");
         int starterReachableRoads = reloadedRoads.Count(r => starterVisited.Contains(r.Uid));
+        if (starterSnap.Snapped && starterReachableRoads <= starterUids.Count)
+            throw new InvalidDataException($"Starter hub OSM snap FAILED: only {starterReachableRoads} roads reachable.");
 
         var reloadedTJunctions = reloadedPrefabs.Where(p => p.Model == "273").ToList();
         int reloadedTAttachedArms = reloadedTJunctions.Sum(p => p.Nodes.Count(n => n.BackwardItem is Road || n.ForwardItem is Road));

@@ -71,6 +71,21 @@ class ExtractHkBackboneTests(unittest.TestCase):
         for hub in ("central", "tsimshatsui", "shatin", "tuenmun", "airport"):
             self.assertIn(hub, units)
 
+    def test_composite_dem_prefers_dtm_and_falls_back(self):
+        class FakeDtm:
+            def sample_latlon(self, lat, lon):
+                return 14.5 if lon >= 114.0 else None
+
+        class FakeSkadi:
+            def sample(self, lat, lon):
+                return 31.0
+
+        dem = mod.CompositeDem(FakeDtm(), FakeSkadi())
+        self.assertAlmostEqual(dem.sample(22.3, 114.1), 14.5)
+        self.assertAlmostEqual(dem.sample(22.3, 113.9), 31.0)
+        self.assertEqual(dem.dtm_hits, 1)
+        self.assertEqual(dem.fallback_hits, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

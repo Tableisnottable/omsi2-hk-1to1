@@ -7,10 +7,15 @@ import gzip
 import json
 import math
 import struct
+import sys
 from collections import Counter
 from pathlib import Path
 
 import osmium
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
 
 # Hong Kong territory origin (Victoria Harbour center) -> ETS2 +X East, -Z North
 ORIGIN_LAT = 22.3193
@@ -113,6 +118,35 @@ class MultiTileSkadiDem:
         v10 = self._cell(lat0, lon0, r0 + 1, c0)
         v11 = self._cell(lat0, lon0, r0 + 1, c0 + 1)
         return (v00 * (1 - fc) + v01 * fc) * (1 - fr) + (v10 * (1 - fc) + v11 * fc) * fr
+
+
+class CompositeDem:
+    """Sample official LandsD 5m bare-earth DTM first, falling back to Skadi DEM."""
+
+    def __init__(self, primary_dtm, fallback_dem: MultiTileSkadiDem):
+        self.primary_dtm = primary_dtm
+        self.fallback_dem = fallback_dem
+        self.dtm_hits = 0
+        self.fallback_hits = 0
+
+    def sample(self, lat: float, lon: float) -> float:
+        if self.primary_dtm is not None:
+            val = self.primary_dtm.sample_latlon(lat, lon)
+            if val is not None:
+                self.dtm_hits += 1
+                return float(val)
+        self.fallback_hits += 1
+        return self.fallback_dem.sample(lat, lon)
+
+
+def load_landsd_dtm(dtm_dir: Path | None):
+    if dtm_dir is None or not (dtm_dir / "hk_dtm_5m.npy").is_file() or not (dtm_dir / "hk_dtm_5m.json").is_file():
+        return None
+    try:
+        from hk_dtm import LandsDDTM
+    except ImportError:
+        return None
+    return LandsDDTM(dtm_dir)
 
 
 def parse_int_tag(val: str | None) -> int | None:
@@ -255,11 +289,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--osm", type=Path, default=repo / "work/tsingyi-inputs/hong-kong-latest.osm.pbf")
     parser.add_argument("--dem-dir", type=Path, default=repo / "work/tsingyi-inputs")
+    parser.add_argument("--dtm-dir", type=Path, default=repo / "work/landsd-dtm")
+    parser.add_argument("--no-dtm", action="store_true", help="Disable LandsD 5m bare-earth DTM and use Skadi only.")
     parser.add_argument("--output", type=Path, default=repo / "work/ets2_hk_map/hk_backbone_data.json")
     args = parser.parse_args()
 
     dem_paths = [p for p in (args.dem_dir / "N22E113.hgt.gz", args.dem_dir / "N22E114.hgt.gz") if p.is_file()]
-    dem = MultiTileSkadiDem(dem_paths)
+    skadi_dem = MultiTileSkadiDem(dem_paths)
+    landsd_dtm = None if args.no_dtm else load_landsd_dtm(args.dtm_dir)
+    dem = CompositeDem(landsd_dtm, skadi_dem)
     extractor = HkBackboneExtractor()
     extractor.apply_file(str(args.osm), locations=True)
 
@@ -294,6 +332,7 @@ def main() -> None:
     payload = {
         "map_name": "hk_full",
         "source_osm": args.osm.name,
+        "source_dtm": "Whole_HK_DTM_5m" if landsd_dtm is not None else None,
         "source_dems": [p.name for p in dem_paths],
         "bounds_wgs84": list(HK_BOUNDS),
         "origin_wgs84": [ORIGIN_LAT, ORIGIN_LON],
@@ -306,6 +345,8 @@ def main() -> None:
             "road_nodes": sum(len(s["nodes"]) for s in segments),
             "road_km": round(sum(s["length_m"] for s in segments) / 1000.0, 2),
             "cities": len(cities),
+            "dtm_samples": dem.dtm_hits,
+            "skadi_fallback_samples": dem.fallback_hits,
             "highway_counts": dict(Counter(s["highway"] for s in segments).most_common()),
         },
         "roads": segments,

@@ -50,17 +50,17 @@ Two separate isolated `-homedir` folders keep your main ETS2 / TruckersMP profil
 - **Tsing Yi Golden Slice (`hk_tsingyi` v0.3)** — `work/ets2_hk_map/test_home/`:
   - **`Open HK Tsing Yi Map Editor.cmd`**: Launches `eurotrucks2.exe -edit hk_tsingyi -homedir ... -unlimitedlog`.
   - **`Start ETS2 HK Map & Bus Test.cmd`**: Launches ETS2 with `HK_TsingYi_ETS2_Map_v0.3.scs` (`0.3.1`) + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.7.0`, 40 HK buses).
-- **Full HK Backbone (`hk_full` v0.3)** — `work/ets2_hk_map/test_home_full/`:
-  - **`HK_Full_Backbone_ETS2_Map_v0.3.scs`** (`60.4 MB`, `15` districts, `143` sectors / `715` sector files, **`6,946` degree-2 chains merged** `23,084` → `16,138` continuous chains / `74,621` segments / `91,988` nodes, **`47,246` ground nodes smoothed**, `2,345` merged bridge chains, **`10` stock `prefab.273` T-junctions (`30/30` arms attached, `0` conflicts, `0` errors)**, **`572 + 572` Victoria Harbour / coastal sea & seabed `BezierPatch` tiles** (`wtr_tran_15`), **`5/5` BFS-verified connected Tsing Yi starter spine**, **`14/15` district hubs snapped onto OSM roads** (`airport` kept on 45 m stub because Chek Lap Kok is mostly one-way), `6` regional player garages, `15` district `BusStation` spawns, `3` truck dealers, `roundtrip_verified: true`, `runtime_verified: false`).
+- **Full HK Backbone (`hk_full` v0.3.0)** — `work/ets2_hk_map/test_home_full/`:
+  - **`HK_Full_Backbone_ETS2_Map_v0.3.scs`** (`60.3 MB`, `source_dtm: Whole_HK_DTM_5m` — `99,201 / 99,201` bare-earth LandsD 5m DTM samples with Skadi fallback, `15` districts, `143` sectors / `715` sector files, **`6,946` compatible degree-2 chains merged** (`23,084` → `16,138`, `0` skipped), **`47,246` ground nodes smoothed**, `74,585` road segments / `91,951` nodes, `1,814.78 km`, `2,345` merged bridge chains, **`10` stock `prefab.273` T-junctions (`30/30` arms attached, `0` conflicts, `0` errors; `14` chains reversed)**, **`572 + 572` Victoria Harbour / coastal sea & seabed `BezierPatch` tiles** (`wtr_tran_15`), **`5/5` BFS-verified connected Tsing Yi starter spine** (`y = 9.85 m`, `28` reachable road segments), **`15/15` district hubs snapped onto OSM roads (`392.8–782.2 m`, avoiding motorways, component size `16–40`)**, `6` regional player garages (`tsingyi`/`central`/`tsimshatsui`/`shatin`/`tuenmun`/`airport`), `15` district `BusStation` spawns, `3` truck dealers at `tsingyi`, `roundtrip_verified: true`, `runtime_verified: false`).
   - **`Open HK Full Map Editor.cmd`**: Launches `eurotrucks2.exe -edit hk_full -homedir ... -unlimitedlog`.
   - **`Start ETS2 HK Full & Bus Test.cmd`**: Launches ETS2 with `HK_Full_Backbone_ETS2_Map_v0.3.scs` + `ADL_E6M_ETS2_Test_v0.1.scs` (`0.7.0`, 40 HK buses).
 
 ```powershell
-# Full Hong Kong backbone rebuild (motorway/trunk/primary/secondary + links, 15 districts)
+# Full Hong Kong backbone rebuild (motorway/trunk/primary/secondary + links, 15 districts; uses LandsD 5m DTM if present)
 .\work\city-import-venv\Scripts\python.exe src/ets2_hk_map/extract_hk_ets2_json.py --output work/ets2_hk_map/hk_backbone_data.json
 .\work\ets2_hk_map\dotnet\dotnet.exe run --project src/ets2_hk_map/HkMapGen/HkMapGen.csproj --no-restore -- build work/ets2_hk_map/hk_backbone_data.json work/ets2_hk_map/out_full "A:\SteamLibrary\steamapps\common\Euro Truck Simulator 2"
 ```
 
 ## Attribution
 
-Roads, bus stops, and geometry © OpenStreetMap contributors (ODbL). Elevation from AWS Skadi / Tilezen tiles. Generated using `TruckLib` (`0.5.4`) and `TruckLib.HashFs` (`0.2.7`). Original ETS2 assets remain in the user's local game installation and are not redistributed.
+Roads, bus stops, and geometry © OpenStreetMap contributors (ODbL). Elevation from Hong Kong Lands Department 5m bare-earth DTM (`Whole_HK_DTM_5m`) with AWS Skadi / Tilezen fallback. Generated using `TruckLib` (`0.5.4`) and `TruckLib.HashFs` (`0.2.7`). Original ETS2 assets remain in the user's local game installation and are not redistributed.
