@@ -113,6 +113,50 @@ def mesh(path, vertices, triangles, texture=None):
     text(path, lines)
 
 
+NON_BUS_TRANSIT_KEYS = ('train', 'subway', 'light_rail', 'tram', 'ferry', 'monorail')
+
+
+def _is_non_bus_transit(tags):
+    return any(tags.get(k) == 'yes' for k in NON_BUS_TRANSIT_KEYS)
+
+
+def classify_bus_stop_node(tags, full=False):
+    """Return (include, is_primary, dedup_radius_m) for an OSM node."""
+    if tags.get('highway') == 'bus_stop':
+        return True, True, 0.0
+    if not full:
+        return False, False, 0.0
+    if tags.get('public_transport') in ('platform', 'stop_position') and tags.get('bus') in ('yes', 'designated'):
+        return True, False, 6.0
+    if (tags.get('amenity') == 'bus_station' and tags.get('bus') != 'no'
+            and not _is_non_bus_transit(tags)):
+        return True, False, 25.0
+    return False, False, 0.0
+
+
+def is_bus_platform_way(tags, full=False):
+    """Return True if an OSM way represents a bus platform or bus station."""
+    if not full:
+        return False
+    if tags.get('access') in ('no', 'private') and tags.get('bus') != 'designated':
+        return False
+    if _is_non_bus_transit(tags):
+        return False
+    if tags.get('highway') == 'bus_stop':
+        return True
+    if tags.get('public_transport') in ('platform', 'stop_position') and tags.get('bus') in ('yes', 'designated'):
+        return True
+    if tags.get('amenity') == 'bus_station' and tags.get('bus') != 'no':
+        return True
+    return False
+
+
+def way_bus_stop_centroid(points):
+    """Compute centroid (lat, lon) ignoring duplicate closing vertex on closed ways."""
+    ring = points[:-1] if len(points) >= 4 and points[0] == points[-1] else points
+    return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+
+
 class Source(osmium.SimpleHandler):
     def __init__(self, area, regional, full=False):
         super().__init__()
@@ -127,12 +171,10 @@ class Source(osmium.SimpleHandler):
         if not node.location.valid() or not self.selection.contains(node.lat, node.lon):
             return
         tags = node.tags
-        is_bus_stop = tags.get('highway') == 'bus_stop'
-        is_pt_stop = (self.full and tags.get('public_transport') in ('platform', 'stop_position')
-                      and tags.get('bus') == 'yes')
-        if is_bus_stop or is_pt_stop:
+        include_stop, is_bus_stop, dedup_m = classify_bus_stop_node(tags, self.full)
+        if include_stop:
             self.stops[node.id] = {'osm_id':node.id, 'lat':node.lat, 'lon':node.lon,
-                                   'tags':dict(tags), 'primary_stop':is_bus_stop}
+                                   'tags':dict(tags), 'primary_stop':is_bus_stop, 'dedup_m':dedup_m}
         elif tags.get('natural') == 'tree':
             self.osm_trees.append(self.selection.project(node.lat, node.lon))
         elif tags.get('highway') == 'street_lamp':
@@ -146,11 +188,18 @@ class Source(osmium.SimpleHandler):
                      or tags.get('landuse') in ('forest', 'grass', 'meadow', 'recreation_ground')
                      or tags.get('leisure') in ('park', 'garden'))
         is_beach = tags.get('natural') in ('beach', 'sand', 'shingle')
+        is_bus_stop_way = is_bus_platform_way(tags, self.full)
         relevant = (tags.get('highway') in ROAD_TYPES or 'building' in tags
-                    or tags.get('natural') == 'coastline' or is_forest or is_beach)
+                    or tags.get('natural') == 'coastline' or is_forest or is_beach or is_bus_stop_way)
         if not relevant or not all(n.location.valid() for n in way.nodes):
             return
         points = [(n.lat, n.lon) for n in way.nodes]
+        if is_bus_stop_way and len(points) >= 2:
+            clat, clon = way_bus_stop_centroid(points)
+            if self.selection.contains(clat, clon):
+                dedup_m = 25.0 if tags.get('amenity') == 'bus_station' and tags.get('highway') != 'bus_stop' else 6.0
+                self.stops[f'way:{way.id}'] = {'osm_id':way.id, 'osm_type':'way', 'lat':clat, 'lon':clon,
+                                               'tags':tags, 'primary_stop':False, 'dedup_m':dedup_m}
         if tags.get('natural') == 'coastline':
             self.coasts.append([(n.ref, *self.selection.project(n.lat,n.lon)) for n in way.nodes])
         if not points:
@@ -864,18 +913,27 @@ def main():
     text(objects/'bus_stop.sco',['[friendlyname]',f'{label} Bus Stop','[groups]',2,'Hong Kong',label,
                             '[absheight]','[busstop]','[mesh]','model\\bus_stop.x'])
     stop_records=[]; stop_ids={}; primary_grid=defaultdict(list); pt_added=0
-    for sid,stop in sorted(source.stops.items()):
+    ordered_stops = sorted(
+        source.stops.items(),
+        key=lambda kv: (0 if kv[1].get('primary_stop', True) else 1,
+                        0 if kv[1].get('dedup_m', 6.0) <= 6.0 else 1,
+                        str(kv[0])),
+    )
+    for sid,stop in ordered_stops:
         if not stop.get('primary_stop', True):
             continue
         px,py=project(stop['lat'],stop['lon'])
         primary_grid[(math.floor(px/20),math.floor(py/20))].append((px,py))
-    for sid,stop in sorted(source.stops.items()):
+    for sid,stop in ordered_stops:
         x,y=project(stop['lat'],stop['lon'])
         if full and not dem.inside(x,y): continue
         if not on_land(x,y): continue
         if not stop.get('primary_stop', True):
+            dedup_m = float(stop.get('dedup_m', 6.0))
+            cell_r = max(1, math.ceil(dedup_m / 20.0))
             gx,gy=math.floor(x/20),math.floor(y/20)
-            if any(math.hypot(x-px,y-py) <= 6.0 for dx in (-1,0,1) for dy in (-1,0,1)
+            if any(math.hypot(x-px,y-py) <= dedup_m
+                   for dx in range(-cell_r, cell_r+1) for dy in range(-cell_r, cell_r+1)
                    for px,py in primary_grid.get((gx+dx,gy+dy),())):
                 continue
             pt_added+=1
@@ -887,7 +945,7 @@ def main():
         oid,key=object_at(x,y,z,f'Sceneryobjects\\{asset}\\bus_stop.sco',[name,'30','0','0'])
         stop_ids[sid]=oid; stop_records.append({**stop,'name':name,'x':x,'y':y,'object_id':oid,'tile':key})
     if full and pt_added:
-        print(f'Recovered {pt_added} additional public_transport bus stops (deduped 6m)', flush=True)
+        print(f'Recovered {pt_added} additional public_transport/bus_station stops', flush=True)
 
     # Place spawn points on actual road centre lines near useful local landmarks.
     # Full vehicle-width clearance remains an editor/in-game check.
