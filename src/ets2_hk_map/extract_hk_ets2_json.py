@@ -221,6 +221,53 @@ class HkBackboneExtractor(osmium.SimpleHandler):
         })
 
 
+def find_junction_nodes(ways: list[dict]) -> set[int]:
+    """Return OSM node IDs shared by >= 2 ways or visited multiple times."""
+    node_occ: Counter[int] = Counter()
+    for w in ways:
+        prev = None
+        for nid, _, _ in w["pts"]:
+            if nid != prev:
+                node_occ[nid] += 1
+                prev = nid
+    return {nid for nid, cnt in node_occ.items() if cnt >= 2}
+
+
+def split_way_at_junctions(way: dict, junction_nodes: set[int], min_part_m: float = 6.0) -> list[dict]:
+    """Split a way at shared interior junction nodes without creating < min_part_m stubs."""
+    pts = way["pts"]
+    if len(pts) < 3 or not junction_nodes:
+        return [way]
+
+    # Cumulative planar length along pts to guard against sub-min_part_m fragments
+    cum = [0.0]
+    px0, pz0 = project_ets2(pts[0][1], pts[0][2])
+    for _, lat, lon in pts[1:]:
+        px1, pz1 = project_ets2(lat, lon)
+        cum.append(cum[-1] + math.hypot(px1 - px0, pz1 - pz0))
+        px0, pz0 = px1, pz1
+
+    total_len = cum[-1]
+    split_indices: list[int] = []
+    last_cum = 0.0
+    for idx in range(1, len(pts) - 1):
+        if pts[idx][0] in junction_nodes:
+            if (cum[idx] - last_cum) >= min_part_m and (total_len - cum[idx]) >= min_part_m:
+                split_indices.append(idx)
+                last_cum = cum[idx]
+
+    if not split_indices:
+        return [way]
+
+    parts: list[dict] = []
+    start = 0
+    for s_idx in split_indices:
+        parts.append({**way, "pts": pts[start : s_idx + 1]})
+        start = s_idx
+    parts.append({**way, "pts": pts[start:]})
+    return parts
+
+
 def compute_tunnel_profiles(ways: list[dict], dem) -> tuple[dict[int, float], dict[int, float], set[int]]:
     """Compute smooth portal-to-portal and subsea (-12m) elevations for tunnel way components."""
     surface_nodes = {nid for w in ways if not w.get("tunnel") for nid, _, _ in w["pts"]}
@@ -454,9 +501,15 @@ def main() -> None:
     extractor = HkBackboneExtractor()
     extractor.apply_file(str(args.osm), locations=True)
 
-    tunnel_base_y, tunnel_portal_dist, subsea_ways = compute_tunnel_profiles(extractor.ways, dem)
+    junction_nodes = find_junction_nodes(extractor.ways)
+    split_ways: list[dict] = []
+    for w in extractor.ways:
+        split_ways.extend(split_way_at_junctions(w, junction_nodes))
+    interior_splits = len(split_ways) - len(extractor.ways)
+
+    tunnel_base_y, tunnel_portal_dist, subsea_ways = compute_tunnel_profiles(split_ways, dem)
     segments = []
-    for idx, way in enumerate(extractor.ways):
+    for idx, way in enumerate(split_ways):
         ch = build_chain(
             way["pts"],
             way,
@@ -502,7 +555,8 @@ def main() -> None:
         "cities": cities,
         "stats": {
             "ways_in": len(extractor.ways),
-            "tunnel_ways_in": sum(1 for w in extractor.ways if w.get("tunnel")),
+            "interior_junction_splits": interior_splits,
+            "tunnel_ways_in": sum(1 for w in split_ways if w.get("tunnel")),
             "subsea_tunnel_ways": len(subsea_ways),
             "road_chains": len(segments),
             "tunnel_chains": sum(1 for s in segments if s.get("tunnel")),

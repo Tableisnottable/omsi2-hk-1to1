@@ -120,6 +120,81 @@ class ExtractHkBackboneTests(unittest.TestCase):
         self.assertAlmostEqual(h_chain["nodes"][-1]["y"], 5.0, places=1)
         self.assertLess(min(n["y"] for n in h_chain["nodes"]), -5.0)
 
+    def test_split_ways_at_interior_junction_nodes(self):
+        ways = [
+            {
+                "osm_way_id": 100,
+                "highway": "primary",
+                "oneway": True,
+                "lanes": 2,
+                "bridge": False,
+                "tunnel": False,
+                "layer": 0,
+                "name": "Main",
+                "ref": "",
+                "pts": [
+                    (1, 22.3000, 114.1600),
+                    (2, 22.3000, 114.1605),  # ~51 m from start
+                    (3, 22.3000, 114.1610),  # ~51 m from mid
+                ],
+            },
+            {
+                "osm_way_id": 101,
+                "highway": "secondary",
+                "oneway": False,
+                "lanes": 2,
+                "bridge": False,
+                "tunnel": False,
+                "layer": 0,
+                "name": "Side",
+                "ref": "",
+                "pts": [
+                    (2, 22.3000, 114.1605),
+                    (4, 22.3005, 114.1605),
+                ],
+            },
+            {
+                "osm_way_id": 102,
+                "highway": "secondary",
+                "oneway": True,
+                "lanes": 1,
+                "bridge": False,
+                "tunnel": False,
+                "layer": 0,
+                "name": "TinyStubGuard",
+                "ref": "",
+                "pts": [
+                    (10, 22.31000, 114.17000),
+                    (11, 22.31001, 114.17001),  # ~1.5 m from start -> must NOT split
+                    (12, 22.31050, 114.17000),
+                ],
+            },
+            {
+                "osm_way_id": 103,
+                "highway": "secondary",
+                "oneway": True,
+                "lanes": 1,
+                "bridge": False,
+                "tunnel": False,
+                "layer": 0,
+                "name": "TinyCross",
+                "ref": "",
+                "pts": [
+                    (11, 22.31001, 114.17001),
+                    (13, 22.31001, 114.17050),
+                ],
+            },
+        ]
+        jnodes = mod.find_junction_nodes(ways)
+        self.assertIn(2, jnodes)
+        self.assertIn(11, jnodes)
+        main_parts = mod.split_way_at_junctions(ways[0], jnodes)
+        self.assertEqual(len(main_parts), 2)
+        self.assertEqual(main_parts[0]["pts"][-1][0], 2)
+        self.assertEqual(main_parts[1]["pts"][0][0], 2)
+        stub_parts = mod.split_way_at_junctions(ways[2], jnodes)
+        self.assertEqual(len(stub_parts), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

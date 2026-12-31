@@ -41,6 +41,11 @@ internal static class Program
             var gameDir = args.Length > 1 ? args[1] : DefaultGameDir;
             return InspectHubPpds(gameDir);
         }
+        if (args[0] == "inspect-oneway")
+        {
+            var gameDir = args.Length > 1 ? args[1] : DefaultGameDir;
+            return InspectOnewayPrefabsAndTunnels(gameDir);
+        }
         if (args[0] == "build")
         {
             if (args.Length < 4)
@@ -401,6 +406,164 @@ internal static class Program
         Console.WriteLine("=== WATER MATERIAL CHECK ===");
         if (defFs.FileExists("/def/world/terrain_material.water.sii"))
             Console.WriteLine(ReadText(defFs, "/def/world/terrain_material.water.sii"));
+        return 0;
+    }
+
+    private static int InspectOnewayPrefabsAndTunnels(string gameDir)
+    {
+        using var defFs = HashFsReader.Open(Path.Combine(gameDir, "def.scs"));
+        using var baseFs = HashFsReader.Open(Path.Combine(gameDir, "base.scs"));
+        using var mapFs = HashFsReader.Open(Path.Combine(gameDir, "base_map.scs"));
+
+        Console.WriteLine("=== ONEWAY / FORK / EXIT / CROSS PREFABS ===");
+        var pfFiles = defFs.GetDirectoryListing("/def/world").Files
+            .Select(f => f.StartsWith('/') ? f : $"/def/world/{f}")
+            .Where(f => Path.GetFileName(f).StartsWith("prefab") && f.EndsWith(".sii"))
+            .Order()
+            .ToList();
+        var interestingIds = new HashSet<string> { "mod_ger_31", "mod_ger_32", "mod_ger_33", "mod_ger_20", "mod_ger_19", "mod_ger_108", "14bv9", "at_2i012", "ch_42035", "ch_42036", "ch_2y010", "271", "273", "274", "275", "276", "277", "278", "292", "293", "294", "343", "344", "351", "353", "354" };
+        int shown = 0;
+        foreach (var pfFile in pfFiles)
+        {
+            if (!defFs.FileExists(pfFile)) continue;
+            var txt = ReadText(defFs, pfFile);
+            foreach (Match m in Regex.Matches(txt, @"prefab_model\s*:\s*prefab\.([^\s{]+)\s*\{([^}]*)\}"))
+            {
+                var id = m.Groups[1].Value;
+                var desc = Regex.Match(m.Groups[2].Value, @"model_desc:\s*""([^""]+)""").Groups[1].Value;
+                bool match = interestingIds.Contains(id) || desc.Contains("cross_temp/ger/") || desc.Contains("fork_temp/ger/ger_r1") || desc.Contains("fork_temp/ger/ger_r2") || desc.Contains("fork_temp/ger/ger_hw2");
+                if (!match) continue;
+                if (desc.Contains("train") || desc.Contains("tram") || desc.Contains("toll") || desc.Contains("border") || desc.Contains("dlc_") || desc.Contains("fountain"))
+                    continue;
+                var ppdPath = Regex.Replace(desc, @"\.pmd$", ".ppd");
+                if (!baseFs.FileExists(ppdPath) || !baseFs.FileExists(desc)) continue;
+                var ppd = TruckLib.Models.Ppd.PrefabDescriptor.Open(ppdPath, baseFs);
+                if (ppd.Nodes.Count is not (3 or 4)) continue;
+                var model = TruckLib.Models.Model.Open(desc, baseFs);
+                var ni = string.Join(" | ", ppd.Nodes.Select((n, idx) =>
+                {
+                    int inCnt = n.InputLines.Count(x => x != -1);
+                    int outCnt = n.OutputLines.Count(x => x != -1);
+                    return $"{idx}:({n.Position.X:F1},{n.Position.Z:F1})d({n.Direction.X:F2},{n.Direction.Z:F2})[in={inCnt},out={outCnt}]";
+                }));
+                var vars = string.Join(",", model.Variants.Select(v => v.Name.ToString()).Take(4));
+                var looks = string.Join(",", model.Looks.Select(l => l.Name.ToString()).Take(4));
+                Console.WriteLine($"prefab.{id,-18} n={ppd.Nodes.Count} {ppdPath}");
+                Console.WriteLine($"  nodes: {ni}");
+                Console.WriteLine($"  vars=[{vars}] looks=[{looks}]");
+                if (++shown >= 120) break;
+            }
+            if (shown >= 120) break;
+        }
+
+        Console.WriteLine("=== CHECK Node ForwardItem/BackwardItem on base_map prefab.ch_42035 ===");
+        foreach (var sf in mapFs.GetDirectoryListing("/map/europe").Files.Where(f => f.EndsWith(".base")).Order().Take(30))
+        {
+            var sn = Path.GetFileNameWithoutExtension(sf);
+            var c = new TruckLib.ScsMap.SectorCoordinate(short.Parse(sn.Substring(3, 5)), short.Parse(sn.Substring(8, 5)));
+            var m = TruckLib.ScsMap.Map.Open("/map/europe.mbd", mapFs, [c]);
+            var samplePf = m.MapItems.Values.OfType<TruckLib.ScsMap.Prefab>().FirstOrDefault(p => p.Model == "ch_42035" || p.Model == "ch_42036");
+            if (samplePf is not null)
+            {
+                Console.WriteLine($"Sample prefab.{samplePf.Model} uid={samplePf.Uid:X} origin={samplePf.Origin}");
+                for (int i = 0; i < samplePf.Nodes.Count; i++)
+                {
+                    var n = samplePf.Nodes[i];
+                    Console.WriteLine($"  node[{i}] fwd={n.ForwardItem?.GetType().Name ?? "null"}(isPf={ReferenceEquals(n.ForwardItem, samplePf)}) bwd={n.BackwardItem?.GetType().Name ?? "null"}(isPf={ReferenceEquals(n.BackwardItem, samplePf)})");
+                }
+                break;
+            }
+        }
+        Console.WriteLine("=== CHECK at_2i012 & tunnel models in base.scs ===");
+        foreach (var pfFile in pfFiles)
+        {
+            if (!defFs.FileExists(pfFile)) continue;
+            var txt = ReadText(defFs, pfFile);
+            foreach (Match m in Regex.Matches(txt, @"prefab_model\s*:\s*prefab\.(at_2i012)\s*\{([^}]*)\}"))
+            {
+                var desc = Regex.Match(m.Groups[2].Value, @"model_desc:\s*""([^""]+)""").Groups[1].Value;
+                var ppdPath = Regex.Replace(desc, @"\.pmd$", ".ppd");
+                Console.WriteLine($"prefab.at_2i012 -> {desc} base={baseFs.FileExists(desc)}");
+                if (baseFs.FileExists(ppdPath))
+                {
+                    var ppd = TruckLib.Models.Ppd.PrefabDescriptor.Open(ppdPath, baseFs);
+                    Console.WriteLine("  nodes: " + string.Join(" | ", ppd.Nodes.Select((n, idx) => $"{idx}:({n.Position.X:F1},{n.Position.Z:F1})d({n.Direction.X:F2},{n.Direction.Z:F2})[in={n.InputLines.Count(x => x != -1)},out={n.OutputLines.Count(x => x != -1)}]")));
+                }
+            }
+        }
+        if (defFs.FileExists("/def/world/model.sii"))
+        {
+            var mtxt = ReadText(defFs, "/def/world/model.sii");
+            foreach (Match m in Regex.Matches(mtxt, @"model_def\s*:\s*model\.([^\s{]+)\s*\{([^}]*)\}"))
+            {
+                var id = m.Groups[1].Value;
+                if (id is "53" or "54" or "mod_ger_10" or "mod_ger_11" or "mod_ger_12" or "mod_ger_13" or "mod_ger_14" or "mod_ger_15")
+                {
+                    var desc = Regex.Match(m.Groups[2].Value, @"model_desc:\s*""([^""]+)""").Groups[1].Value;
+                    bool inBase = baseFs.FileExists(desc);
+                    if (inBase)
+                    {
+                        var mod = TruckLib.Models.Model.Open(desc, baseFs);
+                        Console.WriteLine($"  model.{id} -> {desc} vars=[{string.Join(",", mod.Variants.Select(v => v.Name))}] looks=[{string.Join(",", mod.Looks.Select(l => l.Name))}]");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"  model.{id} -> {desc} (NOT IN base.scs)");
+                    }
+                }
+            }
+        }
+
+        Console.WriteLine("=== BASE_MAP PREFABS WITH ONEWAY ROADS ===");
+        var sectors = mapFs.GetDirectoryListing("/map/europe").Files.Where(f => f.EndsWith(".base")).Order().Take(30).ToList();
+        var seenPairs = new HashSet<string>();
+        foreach (var sf in sectors)
+        {
+            var sn = Path.GetFileNameWithoutExtension(sf);
+            var c = new TruckLib.ScsMap.SectorCoordinate(short.Parse(sn.Substring(3, 5)), short.Parse(sn.Substring(8, 5)));
+            var m = TruckLib.ScsMap.Map.Open("/map/europe.mbd", mapFs, [c]);
+            foreach (var pf in m.MapItems.Values.OfType<TruckLib.ScsMap.Prefab>())
+            {
+                var arms = new List<string>();
+                bool hasOnewayRoad = false;
+                for (int i = 0; i < pf.Nodes.Count; i++)
+                {
+                    var n = pf.Nodes[i];
+                    var r = (n.BackwardItem as TruckLib.ScsMap.Road) ?? (n.ForwardItem as TruckLib.ScsMap.Road);
+                    if (r is not null)
+                    {
+                        bool isNode0 = i == 0;
+                        bool roadFromNode = ReferenceEquals(n.ForwardItem, r);
+                        var rt = r.RoadType.ToString();
+                        if (rt is "ger9" or "ger13" or "ger16" or "ger5" or "ger2" || rt.Contains("1w") || rt.Contains("hw") || rt.Contains("exit"))
+                            hasOnewayRoad = true;
+                        arms.Add($"{i}:{rt}({(roadFromNode ? "fwd" : "bwd")})");
+                    }
+                }
+                if (hasOnewayRoad && arms.Count >= 2)
+                {
+                    var key = $"{pf.Model}:{arms.Count}";
+                    if (seenPairs.Add(key) && seenPairs.Count <= 25)
+                        Console.WriteLine($"  prefab.{pf.Model,-14} var={pf.Variant} look={pf.Look} arms=[{string.Join(", ", arms)}]");
+                }
+            }
+        }
+
+        Console.WriteLine("=== TUNNEL MODELS IN def.scs ===");
+        if (defFs.FileExists("/def/world/model.sii"))
+        {
+            var mtxt = ReadText(defFs, "/def/world/model.sii");
+            int tShown = 0;
+            foreach (Match m in Regex.Matches(mtxt, @"model_def\s*:\s*model\.([^\s{]+)\s*\{([^}]*)\}"))
+            {
+                var desc = Regex.Match(m.Groups[2].Value, @"model_desc:\s*""([^""]+)""").Groups[1].Value;
+                if (desc.Contains("tunnel") && !desc.Contains("dlc_"))
+                {
+                    Console.WriteLine($"  model.{m.Groups[1].Value} -> {desc}");
+                    if (++tShown >= 35) break;
+                }
+            }
+        }
         return 0;
     }
 
